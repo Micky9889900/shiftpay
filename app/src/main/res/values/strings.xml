@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ShiftPay</string>
+    <string name="tab_today">Today</string>
+    <string name="tab_history">History</string>
+    <string name="tab_payslip">Payslip</string>
+    <string name="tab_rules">Rules</string>
+
+    <string name="slide_to_clock_in">Slide to Clock In</string>
+    <string name="slide_to_clock_out">Slide to Clock Out</string>
+    <string name="on_shift">ON SHIFT</string>
+    <string name="on_break">ON BREAK</string>
+    <string name="take_break">Take Break</string>
+    <string name="resume_shift">Resume Shift</string>
+    <string name="add_shift">Add Shift</string>
+    <string name="edit_shift">Edit Shift</string>
+    <string name="save_shift">Save Shift</string>
+    <string name="delete">Delete</string>
+    <string name="undo">Undo</string>
+    <string name="cancel">Cancel</string>
+    <string name="save">Save</string>
+    <string name="next">Continue</string>
+    <string name="start_tracking">Start Tracking</string>
+
+    <string name="this_week">This Week</string>
+    <string name="this_month">This Month</string>
+    <string name="weekly_goal">Weekly Goal</string>
+    <string name="streak_days">%1$d-day streak</string>
+    <string name="hours_label">Hours</string>
+    <string name="overtime_label">Overtime</string>
+    <string name="night_label">Night</string>
+    <string name="avg_rate_label">Avg / hr</string>
+
+    <string name="payslip_title">Payslip Audit</string>
+    <string name="expected_pay">Expected Gross Pay</string>
+    <string name="employer_paid">What Employer Paid</string>
+    <string name="check_payslip">Compare Payslip</string>
+    <string name="exact_match">Exact Match</string>
+    <string name="underpaid_by">Underpaid by %1$s</string>
+    <string name="overpaid_by">Extra / Bonus +%1$s</string>
+
+    <string name="export_csv">Export CSV</string>
+    <string name="export_pdf">PDF Report</string>
+    <string name="unlock_pdf_ad">Watch Ad to Unlock PDF (24h)</string>
+    <string name="pdf_unlocked">PDF Unlocked</string>
+
+    <string name="rules_title">Pay Rules &amp; Settings</string>
+    <string name="privacy_options">Privacy &amp; Ad Consent</string>
+    <string name="onboarding_title_1">Know Every Cent You Earn</string>
+    <string name="onboarding_sub_1">Track shifts live, calculate overtime &amp; night premiums automatically, and catch payslip mistakes.</string>
+    <string name="onboarding_title_2">Your Rate &amp; Target</string>
+    <string name="onboarding_sub_2">Set your base hourly pay and weekly goal. You can add multiple jobs anytime.</string>
+    <string name="onboarding_title_3">Shift Premiums</string>
+    <string name="onboarding_sub_3">Fine-tune overtime, night shift, weekend, and unpaid break rules.</string>
+</resources>

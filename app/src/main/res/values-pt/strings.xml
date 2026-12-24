@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ShiftPay</string>
+    <string name="tab_today">Hoje</string>
+    <string name="tab_history">Histórico</string>
+    <string name="tab_payslip">Recibo</string>
+    <string name="tab_rules">Regras</string>
+
+    <string name="slide_to_clock_in">Deslize para Entrar</string>
+    <string name="slide_to_clock_out">Deslize para Sair</string>
+    <string name="on_shift">EM TURNO</string>
+    <string name="on_break">EM PAUSA</string>
+    <string name="take_break">Pausa</string>
+    <string name="resume_shift">Retomar Turno</string>
+    <string name="add_shift">Adicionar Turno</string>
+    <string name="edit_shift">Editar Turno</string>
+    <string name="save_shift">Guardar Turno</string>
+    <string name="delete">Eliminar</string>
+    <string name="undo">Desfazer</string>
+    <string name="cancel">Cancelar</string>
+    <string name="save">Guardar</string>
+    <string name="next">Continuar</string>
+    <string name="start_tracking">Começar</string>
+
+    <string name="this_week">Esta Semana</string>
+    <string name="this_month">Este Mês</string>
+    <string name="weekly_goal">Meta Semanal</string>
+    <string name="streak_days">Série de %1$d dias</string>
+    <string name="hours_label">Horas</string>
+    <string name="overtime_label">Horas Extra</string>
+    <string name="night_label">Noturno</string>
+    <string name="avg_rate_label">Média / h</string>
+
+    <string name="payslip_title">Conferir Recibo</string>
+    <string name="expected_pay">Bruto Esperado</string>
+    <string name="employer_paid">Valor Pago pela Empresa</string>
+    <string name="check_payslip">Comparar Recibo</string>
+    <string name="exact_match">Valor Certo</string>
+    <string name="underpaid_by">Em falta %1$s</string>
+    <string name="overpaid_by">Extra / Bónus +%1$s</string>
+
+    <string name="export_csv">Exportar CSV</string>
+    <string name="export_pdf">Relatório PDF</string>
+    <string name="unlock_pdf_ad">Ver Anúncio p/ PDF (24h)</string>
+    <string name="pdf_unlocked">PDF Desbloqueado</string>
+
+    <string name="rules_title">Regras &amp; Definições</string>
+    <string name="privacy_options">Privacidade &amp; Anúncios</string>
+    <string name="onboarding_title_1">Saiba Cada Cêntimo que Ganha</string>
+    <string name="onboarding_sub_1">Registe turnos ao vivo, calcule horas extra e noturnas automaticamente e confira o seu recibo.</string>
+    <string name="onboarding_title_2">O Seu Valor/Hora e Meta</string>
+    <string name="onboarding_sub_2">Defina o seu valor base por hora e meta semanal. Pode adicionar vários empregos depois.</string>
+    <string name="onboarding_title_3">Acréscimos de Turno</string>
+    <string name="onboarding_sub_3">Ajuste horas extra, subsídio noturno, fim de semana e pausas não pagas.</string>
+</resources>

@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Subtle outer fintech dial track -->
+    <path
+        android:pathData="M54,24 A30,30 0 1,1 53.99,24 Z"
+        android:strokeWidth="4.5"
+        android:strokeColor="#1E2D45"
+        android:fillColor="@android:color/transparent" />
+    <!-- Glowing emerald progress arc (approx 260 degrees) -->
+    <path
+        android:pathData="M54,24 A30,30 0 1,1 26.5,66"
+        android:strokeWidth="5.5"
+        android:strokeLineCap="round"
+        android:fillColor="@android:color/transparent">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="24"
+                android:startY="24"
+                android:endX="84"
+                android:endY="84">
+                <item android:offset="0.0" android:color="#22D3EE" />
+                <item android:offset="1.0" android:color="#10B981" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Crisp inner precision pulse / clock hands forming an upward gain mark -->
+    <path
+        android:pathData="M54,37 L54,54 L67,46"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeColor="#F8FAFC"
+        android:fillColor="@android:color/transparent" />
+    <!-- Center hub dot -->
+    <path
+        android:pathData="M54,51 A3,3 0 1,1 53.99,51 Z"
+        android:fillColor="#10B981" />
+    <!-- Accent coin/tick dot at arc tip -->
+    <path
+        android:pathData="M26.5,63 A3,3 0 1,1 26.49,63 Z"
+        android:fillColor="#F59E0B" />
+</vector>
