@@ -170,6 +170,9 @@ fun PayslipScreen(
                 BreakdownRow(androidx.compose.ui.res.stringResource(com.frostcoregames.shiftpay.R.string.trip_pay) + " (${ts.tripCount})", PayCalculator.formatMoney(ts.tripPayCents, currency.symbol), colors.emerald)
                 BreakdownRow(androidx.compose.ui.res.stringResource(com.frostcoregames.shiftpay.R.string.detention_pay), PayCalculator.formatMoney(ts.detentionPayCents, currency.symbol), colors.amber)
                 BreakdownRow(androidx.compose.ui.res.stringResource(com.frostcoregames.shiftpay.R.string.per_diem), PayCalculator.formatMoney(ts.perDiemCents, currency.symbol), colors.cyan)
+                if (ts.extrasPayCents != 0L) {
+                    BreakdownRow(androidx.compose.ui.res.stringResource(com.frostcoregames.shiftpay.R.string.extras_pay), PayCalculator.formatMoney(ts.extrasPayCents, currency.symbol), colors.emerald)
+                }
             }
 
             if (taxPct > 0.0) {

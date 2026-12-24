@@ -70,6 +70,8 @@ fun TruckerRulesScreen(
             Text(stringResource(R.string.region_change_note), color = colors.textSecondary, fontSize = 11.sp)
         }
 
+        VehiclesSection(s, sym, onSettingsChange)
+
         SectionCard {
             Text(stringResource(R.string.pay_rules), color = colors.textPrimary, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))

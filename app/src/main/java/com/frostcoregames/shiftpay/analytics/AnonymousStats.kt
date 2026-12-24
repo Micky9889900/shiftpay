@@ -112,6 +112,8 @@ object AnonymousStats {
             put("distanceUnit", t.settings.distanceUnit.name)
             put("ruleSet", t.settings.ruleSet.name)
             put("currency", state.currencyCode)
+            put("truckType", t.settings.activeTruckType()?.name ?: "NOT_SET")
+            put("vehicleCount", t.settings.vehicles.size)
             put("updatedAt", System.currentTimeMillis())
         }
     }
@@ -151,6 +153,7 @@ object AnonymousStats {
             put("distanceUnit", t.settings.distanceUnit.name)
             put("ruleSet", t.settings.ruleSet.name)
             put("currency", state.currencyCode)
+            put("truckType", t.settings.activeTruckType()?.name ?: "NOT_SET")
             put("kmBucket", kmBucket(summary.distanceKm))
             put("drivingHoursBucket", hoursBucket(summary.drivingMinutes + shiftMinutes))
             put("earningsBucket", earningsBucket(summary.grossCents + shiftPay))

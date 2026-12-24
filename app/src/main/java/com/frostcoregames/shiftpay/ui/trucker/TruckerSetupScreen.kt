@@ -30,7 +30,8 @@ data class SetupResult(
     val currencyCode: String,
     val settings: TruckerSettings,
     val weeklyGoalCents: Long,
-    val dataConsent: DataConsent
+    val dataConsent: DataConsent,
+    val truckType: TruckType = TruckType.OTHER
 )
 
 /**
@@ -70,9 +71,13 @@ fun TruckerSetupScreen(
     var perDiemText by remember(region) { mutableStateOf(if (settings.perDiemPerDay > 0) settings.perDiemPerDay.toString() else "") }
     var goalText by remember { mutableStateOf((initial.weeklyGoalCents / 100).toString()) }
     var consent by remember { mutableStateOf<DataConsent?>(null) }
+    // v1.3 truck type step (pre-selected from region, or the saved active vehicle)
+    var truckTouched by remember { mutableStateOf(initial.trucker.settings.vehicles.isNotEmpty()) }
+    var truckType by remember { mutableStateOf(initial.trucker.settings.activeTruckType() ?: TruckType.defaultForRegion(region)) }
+    LaunchedEffect(region) { if (!truckTouched) truckType = TruckType.defaultForRegion(region) }
 
     val underAge = age == AgeRange.UNDER_18
-    val totalSteps = 4
+    val totalSteps = 5
 
     Column(
         modifier = Modifier
@@ -158,6 +163,13 @@ fun TruckerSetupScreen(
                             )
                         }
                         2 -> {
+                            Text(stringResource(R.string.setup_truck_title), style = MaterialTheme.typography.headlineMedium, color = colors.textPrimary)
+                            Spacer(Modifier.height(6.dp))
+                            Text(stringResource(R.string.setup_truck_sub), color = colors.textSecondary, fontSize = 14.sp)
+                            Spacer(Modifier.height(18.dp))
+                            TruckTypePicker(truckType) { truckType = it; truckTouched = true }
+                        }
+                        3 -> {
                             Text(stringResource(R.string.setup_pay_title), style = MaterialTheme.typography.headlineMedium, color = colors.textPrimary)
                             Spacer(Modifier.height(6.dp))
                             Text(stringResource(R.string.setup_pay_sub), color = colors.textSecondary, fontSize = 14.sp)
@@ -255,12 +267,12 @@ fun TruckerSetupScreen(
             }
             val canContinue = when (step) {
                 0 -> age != null && !underAge
-                3 -> consent != null
+                4 -> consent != null
                 else -> true
             }
             Button(
                 onClick = {
-                    if (step < 3) {
+                    if (step < 4) {
                         step++
                     } else {
                         val rate = parseDecimal(rateText) ?: 0.0
@@ -282,7 +294,8 @@ fun TruckerSetupScreen(
                                 currencyCode = currency,
                                 settings = finalSettings,
                                 weeklyGoalCents = ((goalText.toLongOrNull() ?: 0L).coerceAtLeast(0L)) * 100L,
-                                dataConsent = consent ?: DataConsent.DECLINED
+                                dataConsent = consent ?: DataConsent.DECLINED,
+                                truckType = truckType
                             )
                         )
                     }
@@ -293,7 +306,7 @@ fun TruckerSetupScreen(
                 colors = ButtonDefaults.buttonColors(containerColor = colors.emerald)
             ) {
                 Text(
-                    if (step < 3) stringResource(R.string.next) else stringResource(R.string.start_tracking),
+                    if (step < 4) stringResource(R.string.next) else stringResource(R.string.start_tracking),
                     color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp
                 )
             }

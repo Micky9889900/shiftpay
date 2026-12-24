@@ -81,6 +81,13 @@ fun TruckerDashboardScreen(
             Column {
                 Text(stringResource(R.string.app_name), color = colors.textPrimary, style = MaterialTheme.typography.titleLarge)
                 Text(regionLabel(s.region) + "  •  " + ruleSetLabel(s.ruleSet), color = colors.textSecondary, fontSize = 12.sp)
+                val av = s.activeVehicle()
+                if (av != null) {
+                    Text(
+                        (if (av.name.isNotBlank()) av.name + " · " else "") + truckTypeLabel(av.type),
+                        color = colors.emerald, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 VoiceMicButton(onClick = onVoice)
@@ -135,6 +142,7 @@ fun TruckerDashboardScreen(
             LabeledValue(stringResource(R.string.trip_pay), PayCalculator.formatMoney(week.tripPayCents, currency.symbol))
             LabeledValue(stringResource(R.string.detention_pay), PayCalculator.formatMoney(week.detentionPayCents, currency.symbol))
             LabeledValue(stringResource(R.string.per_diem), PayCalculator.formatMoney(week.perDiemCents, currency.symbol))
+            if (week.extrasPayCents != 0L) LabeledValue(stringResource(R.string.extras_pay), PayCalculator.formatMoney(week.extrasPayCents, currency.symbol))
             LabeledValue(stringResource(R.string.expenses), "−" + PayCalculator.formatMoney(week.expensesCents, currency.symbol), colors.coral)
             if (s.trackCashAdvances || week.advancesCents > 0) {
                 LabeledValue(stringResource(R.string.cash_advances), PayCalculator.formatMoney(week.advancesCents, currency.symbol), colors.cyan)

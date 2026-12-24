@@ -218,7 +218,7 @@ object ReportExporter {
         val zone = ZoneId.systemDefault()
         val unit = settings.distanceUnit
         val sb = StringBuilder()
-        sb.appendLine("Type,Date,Start,End,From,To,LoadNo,Distance(${unit.label}),PayMode,TripPay(${currency.code}),DetentionMin,DetentionPay,DaysAway,IntlDaysAway,PerDiem,Gross(${currency.code}),Category,Amount(${currency.code}),Notes")
+        sb.appendLine("Type,Date,Start,End,From,To,LoadNo,Distance(${unit.label}),PayMode,TripPay(${currency.code}),DetentionMin,DetentionPay,DaysAway,IntlDaysAway,PerDiem,Gross(${currency.code}),Category,Amount(${currency.code}),Notes,Vehicle,TruckType,Tarps,TarpPay,HazmatPct,HazmatPay,ReeferHours,ReeferLitres,PreCool,TempNote,ReeferPay,Drops,DropsPay,Moves,MovesPay,PortWaitMin,PortWaitPay,Cars,CarsPay,Tonnes,TonnesPay,LoadWeightT,ExtrasPay")
         trips.sortedBy { it.startEpochMillis }.forEach { t ->
             val b = TruckerPayCalculator.breakdown(t, settings)
             val s = Instant.ofEpochMilli(t.startEpochMillis).atZone(zone)
@@ -236,7 +236,20 @@ object ReportExporter {
                     t.internationalDaysAway.toString(),
                     String.format(java.util.Locale.US, "%.2f", b.perDiemCents / 100.0),
                     String.format(java.util.Locale.US, "%.2f", b.grossCents / 100.0),
-                    "", "", csvEscape(t.notes)
+                    "", "", csvEscape(t.notes),
+                    csvEscape(vehicleName(t, settings)),
+                    t.truckType?.name ?: "",
+                    t.extras.tarpCount.toString(), String.format(java.util.Locale.US, "%.2f", b.extrasBreakdown.tarpCents / 100.0),
+                    String.format(java.util.Locale.US, "%.2f", t.extras.hazmatPercent), String.format(java.util.Locale.US, "%.2f", b.extrasBreakdown.hazmatCents / 100.0),
+                    String.format(java.util.Locale.US, "%.1f", t.extras.reeferHours), String.format(java.util.Locale.US, "%.1f", t.extras.reeferLitres),
+                    if (t.extras.preCool) "yes" else "", csvEscape(t.extras.tempNote), String.format(java.util.Locale.US, "%.2f", b.extrasBreakdown.reeferCents / 100.0),
+                    t.extras.drops.toString(), String.format(java.util.Locale.US, "%.2f", b.extrasBreakdown.dropsCents / 100.0),
+                    t.extras.moves.toString(), String.format(java.util.Locale.US, "%.2f", b.extrasBreakdown.movesCents / 100.0),
+                    t.extras.portWaitMinutes.toString(), String.format(java.util.Locale.US, "%.2f", b.extrasBreakdown.portWaitCents / 100.0),
+                    t.extras.cars.toString(), String.format(java.util.Locale.US, "%.2f", b.extrasBreakdown.carsCents / 100.0),
+                    String.format(java.util.Locale.US, "%.2f", t.extras.tonnes), String.format(java.util.Locale.US, "%.2f", b.extrasBreakdown.tonnesCents / 100.0),
+                    String.format(java.util.Locale.US, "%.2f", t.extras.loadWeightTonnes),
+                    String.format(java.util.Locale.US, "%.2f", b.extrasPayCents / 100.0)
                 ).joinToString(",")
             )
         }
@@ -248,7 +261,8 @@ object ReportExporter {
                     if (isAdv) "CashAdvance" else "Expense", d.format(dateFmt), "", "", "", "", "", "", "", "", "", "", "", "", "", "",
                     if (isAdv) "ADVANCE" else x.category.name,
                     String.format(java.util.Locale.US, "%.2f", x.amountCents / 100.0),
-                    csvEscape(x.note)
+                    csvEscape(x.note),
+                    "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""
                 ).joinToString(",")
             )
         }
@@ -299,11 +313,19 @@ object ReportExporter {
             "Trip pay" to money(summary.tripPayCents),
             "Detention / waiting pay" to money(summary.detentionPayCents),
             "Per diem / daily allowances" to money(summary.perDiemCents),
+        )
+        val eb = summary.extrasBreakdown
+        listOf(
+            "Tarp pay" to eb.tarpCents, "Hazmat / ADR premium" to eb.hazmatCents, "Reefer pay" to eb.reeferCents,
+            "Drop / stop pay" to eb.dropsCents, "Container move pay" to eb.movesCents, "Port / terminal waiting pay" to eb.portWaitCents,
+            "Car transport pay" to eb.carsCents, "Per-tonne pay" to eb.tonnesCents
+        ).forEach { (l, c) -> if (c != 0L) rows.add(l to money(c)) }
+        rows.addAll(listOf(
             "Gross total" to money(summary.grossCents),
             "Expenses (fuel, tolls, parking, food, other)" to "- " + money(summary.expensesCents),
             "Net profit" to money(summary.netCents),
             "Earnings per ${unit.label}" to currency.symbol.trim() + String.format(java.util.Locale.US, "%.2f", perUnit)
-        )
+        ))
         if (summary.advancesCents > 0) {
             rows.add("Cash advances received" to money(summary.advancesCents))
             rows.add("Advance balance (advances - expenses)" to money(summary.advancesCents - summary.expensesCents))
@@ -343,6 +365,16 @@ object ReportExporter {
             canvas.drawText(String.format(java.util.Locale.US, "%.0f", unit.fromKm(t.distanceKm)), 360f, y, bodyPaint)
             canvas.drawText(money(b.grossCents), 420f, y, bodyPaint)
             y += 16f
+            val detail = tripDetail(t, settings)
+            if (detail.isNotBlank()) {
+                if (y > pageHeight - 50) {
+                    doc.finishPage(page); pageNum++
+                    page = doc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNum).create())
+                    canvas = page.canvas; y = 48f
+                }
+                canvas.drawText(detail.take(100), 105f, y, subtitlePaint)
+                y += 14f
+            }
         }
         if (expenses.isNotEmpty()) {
             y += 10f
@@ -374,5 +406,50 @@ object ReportExporter {
         FileOutputStream(file).use { out -> doc.writeTo(out) }
         doc.close()
         shareFile(context, file, "application/pdf", "ShiftPay PDF Report - $periodLabel")
+    }
+
+    private fun vehicleName(t: TripEntry, settings: TruckerSettings): String {
+        val v = settings.vehicles.firstOrNull { it.id == t.vehicleId } ?: return ""
+        return v.name.ifBlank { truckTypeEn(v.type) }
+    }
+
+    fun truckTypeEn(type: TruckType): String = when (type) {
+        TruckType.DRY_VAN -> "Dry van / curtain-sider"
+        TruckType.REEFER -> "Refrigerated (reefer)"
+        TruckType.FLATBED -> "Flatbed / step deck"
+        TruckType.HOTSHOT -> "Hotshot"
+        TruckType.TANKER -> "Tanker"
+        TruckType.HAZMAT -> "Hazmat / ADR"
+        TruckType.CONTAINER -> "Container / port drayage"
+        TruckType.CAR_TRANSPORTER -> "Car transporter"
+        TruckType.TIPPER -> "Tipper / dump"
+        TruckType.BOX_TRUCK -> "Box truck"
+        TruckType.VAN -> "Van under 3.5 t"
+        TruckType.LTL -> "LTL / city delivery"
+        TruckType.OTHER -> "Other"
+    }
+
+    private fun n(v: Double): String =
+        if (v % 1.0 == 0.0) String.format(java.util.Locale.US, "%.0f", v) else String.format(java.util.Locale.US, "%.1f", v)
+
+    /** One-line summary of truck type and recorded extras for the PDF trip log (English, like the rest of the PDF). */
+    fun tripDetail(t: TripEntry, settings: TruckerSettings): String {
+        val x = t.extras
+        val parts = mutableListOf<String>()
+        t.truckType?.let { parts += truckTypeEn(it) }
+        vehicleName(t, settings).takeIf { it.isNotBlank() && it != t.truckType?.let { ty -> truckTypeEn(ty) } }?.let { parts += it }
+        if (x.tarpCount > 0) parts += "tarps " + x.tarpCount
+        if (x.hazmatPercent > 0) parts += "hazmat " + n(x.hazmatPercent) + "%"
+        if (x.reeferHours > 0) parts += "reefer " + n(x.reeferHours) + " h"
+        if (x.reeferLitres > 0) parts += "reefer fuel " + n(x.reeferLitres) + " L"
+        if (x.preCool) parts += "pre-cool"
+        if (x.tempNote.isNotBlank()) parts += x.tempNote
+        if (x.drops > 0) parts += "drops " + x.drops
+        if (x.moves > 0) parts += "moves " + x.moves
+        if (x.portWaitMinutes > 0) parts += "port wait " + x.portWaitMinutes + " min"
+        if (x.cars > 0) parts += "cars " + x.cars
+        if (x.tonnes > 0) parts += n(x.tonnes) + " t"
+        if (x.loadWeightTonnes > 0) parts += "load " + n(x.loadWeightTonnes) + " t"
+        return parts.joinToString("  ·  ")
     }
 }

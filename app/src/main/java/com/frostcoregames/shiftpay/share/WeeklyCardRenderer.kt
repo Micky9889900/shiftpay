@@ -38,7 +38,9 @@ data class CardLabels(
     val region: String,
     val brandTagline: String,   // "Pay, trips & driving hours"
     val playLink: String,       // Play Store link placeholder
-    val hiddenAmount: String = "••••"
+    val hiddenAmount: String = "••••",
+    /** v1.3: truck type of the active vehicle ("" = not set, nothing drawn). */
+    val truckType: String = ""
 )
 
 object WeeklyCardRenderer {
@@ -138,6 +140,28 @@ object WeeklyCardRenderer {
         p.textSize = if (story) 46f else 40f
         p.color = TEXT
         c.drawText(WeeklyCardStats.formatRange(data.weekStart, data.weekEnd, locale), margin, y, p)
+        if (labels.truckType.isNotBlank()) {
+            // v1.3: truck type pill on the right of the week range
+            val rangeW = p.measureText(WeeklyCardStats.formatRange(data.weekStart, data.weekEnd, locale))
+            val baseY = y
+            p.typeface = medium
+            p.textSize = 30f
+            val tt = labels.truckType
+            fitText(p, tt, w - 2 * margin - rangeW - 120f)
+            val tw = p.measureText(tt)
+            if (tw > 40f && w - margin - tw - 48f > margin + rangeW + 30f) {
+                val tp = RectF(w - margin - tw - 48f, baseY - 42f, w - margin, baseY + 14f)
+                p.color = 0x3322D3EE
+                c.drawRoundRect(tp, 28f, 28f, p)
+                p.style = Paint.Style.STROKE
+                p.strokeWidth = 2f
+                p.color = 0x8822D3EE.toInt()
+                c.drawRoundRect(tp, 28f, 28f, p)
+                p.style = Paint.Style.FILL
+                p.color = CYAN
+                c.drawText(tt, tp.left + 24f, baseY, p)
+            }
+        }
 
         // Hero: distance
         y += if (story) 210f else 130f

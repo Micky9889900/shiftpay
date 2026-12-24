@@ -52,8 +52,16 @@ data class TruckerSettings(
     val customDailyDrivingHours: Double = 10.0,
     val customContinuousDrivingHours: Double = 5.0,
     val customBreakMinutes: Int = 30,
-    val customWeeklyDrivingHours: Double = 60.0
+    val customWeeklyDrivingHours: Double = 60.0,
+    /** v1.3: vehicles (empty = truck type not chosen yet, as in v1.0-v1.2 saves). */
+    val vehicles: List<TruckVehicle> = emptyList(),
+    val activeVehicleId: String = "",
+    /** v1.3: default extra rates pre-filled on new trips. */
+    val extraRates: TruckExtraRates = TruckExtraRates()
 ) {
+    fun activeVehicle(): TruckVehicle? = vehicles.firstOrNull { it.id == activeVehicleId } ?: vehicles.firstOrNull()
+    fun activeTruckType(): TruckType? = activeVehicle()?.type
+
     fun ratePerUnit(unit: DistanceUnit = distanceUnit): Double =
         if (unit == DistanceUnit.MILES) ratePerKm * DistanceUnit.KM_PER_MILE else ratePerKm
 }
@@ -73,7 +81,13 @@ data class TripEntry(
     val detentionMinutes: Int = 0,
     val nationalDaysAway: Int = 0,
     val internationalDaysAway: Int = 0,
-    val notes: String = ""
+    val notes: String = "",
+    /** v1.3: vehicle used for this trip (empty = none recorded). */
+    val vehicleId: String = "",
+    /** v1.3: truck type snapshot for this trip (null = not recorded). */
+    val truckType: TruckType? = null,
+    /** v1.3: per-type extras. */
+    val extras: TripExtras = TripExtras()
 )
 
 data class ExpenseEntry(
@@ -104,9 +118,12 @@ data class TripPayBreakdown(
     val detentionPayCents: Long,
     val perDiemCents: Long,
     val expensesCents: Long,
-    val durationMinutes: Int
+    val durationMinutes: Int,
+    /** v1.3: per-type extras pay (tarp, hazmat, drops, ...). */
+    val extrasPayCents: Long = 0L,
+    val extrasBreakdown: ExtrasPayBreakdown = ExtrasPayBreakdown()
 ) {
-    val grossCents: Long get() = tripPayCents + detentionPayCents + perDiemCents
+    val grossCents: Long get() = tripPayCents + detentionPayCents + perDiemCents + extrasPayCents
     val netCents: Long get() = grossCents - expensesCents
 }
 
@@ -119,9 +136,12 @@ data class TruckerPeriodSummary(
     val expensesCents: Long,
     val drivingMinutes: Int,
     /** Cash advances / trip floats received in the period. */
-    val advancesCents: Long = 0L
+    val advancesCents: Long = 0L,
+    /** v1.3: per-type extras pay in the period. */
+    val extrasPayCents: Long = 0L,
+    val extrasBreakdown: ExtrasPayBreakdown = ExtrasPayBreakdown()
 ) {
-    val grossCents: Long get() = tripPayCents + detentionPayCents + perDiemCents
+    val grossCents: Long get() = tripPayCents + detentionPayCents + perDiemCents + extrasPayCents
     val netCents: Long get() = grossCents - expensesCents
     fun earningsPerKm(unit: DistanceUnit): Double {
         val d = unit.fromKm(distanceKm)

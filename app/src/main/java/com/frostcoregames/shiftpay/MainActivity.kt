@@ -189,7 +189,10 @@ class MainActivity : AppCompatActivity() {
                                     onboardingCompleted = true,
                                     currencyCode = result.currencyCode,
                                     weeklyGoalCents = if (result.weeklyGoalCents > 0) result.weeklyGoalCents else it.weeklyGoalCents,
-                                    trucker = it.trucker.copy(setupCompleted = true, mode = AppMode.TRUCKER, settings = result.settings),
+                                    trucker = it.trucker.copy(
+                                        setupCompleted = true, mode = AppMode.TRUCKER,
+                                        settings = result.settings.withSetupTruckType(result.truckType)
+                                    ),
                                     profile = it.profile.copy(
                                         languageTag = result.languageTag,
                                         ageRange = result.ageRange,

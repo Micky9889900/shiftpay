@@ -31,7 +31,7 @@ This is off by default. On the setup screen "Help improve ShiftPay?" (and later 
 
 - A **random anonymous ID** created on your device (not linked to any account or to the advertising ID)
 - **Region** and **country** you selected, **language**, **age range**
-- **Pay mode**, **distance units**, **driving-time rule set**, **currency**, app version, app mode
+- **Pay mode**, **distance units**, **driving-time rule set**, **currency**, **truck type** (and how many vehicles you added, profile only; never vehicle names or plates), app version, app mode
 - **Weekly totals for the previous week, grouped into ranges**: distance (km bucket), driving/work hours bucket, earnings bucket, number of trips/shifts bucket
 
 We never send: names, emails, phone numbers, GPS or exact location, routes or place names, load numbers, notes, exact earnings, or your advertising ID.

@@ -270,6 +270,28 @@ class ShiftRepository(context: Context?) {
             put("customContinuousDrivingHours", s.customContinuousDrivingHours)
             put("customBreakMinutes", s.customBreakMinutes)
             put("customWeeklyDrivingHours", s.customWeeklyDrivingHours)
+            put("activeVehicleId", s.activeVehicleId)
+            put("vehicles", JSONArray().apply {
+                s.vehicles.forEach { v ->
+                    put(JSONObject().apply {
+                        put("id", v.id)
+                        put("name", v.name)
+                        put("type", v.type.name)
+                    })
+                }
+            })
+            put("extraRates", JSONObject().apply {
+                val r = s.extraRates
+                put("tarpRate", r.tarpRate)
+                put("hazmatPercent", r.hazmatPercent)
+                put("reeferRatePerHour", r.reeferRatePerHour)
+                put("preCoolPay", r.preCoolPay)
+                put("payPerDrop", r.payPerDrop)
+                put("payPerMove", r.payPerMove)
+                put("portRatePerHour", r.portRatePerHour)
+                put("payPerCar", r.payPerCar)
+                put("payPerTonne", r.payPerTonne)
+            })
         })
         if (t.activeDrive != null) {
             put("activeDrive", JSONObject().apply {
@@ -294,6 +316,34 @@ class ShiftRepository(context: Context?) {
                     put("nationalDaysAway", tr.nationalDaysAway)
                     put("internationalDaysAway", tr.internationalDaysAway)
                     put("notes", tr.notes)
+                    if (tr.vehicleId.isNotEmpty()) put("vehicleId", tr.vehicleId)
+                    if (tr.truckType != null) put("truckType", tr.truckType.name)
+                    if (!tr.extras.isEmpty || tr.extras != TripExtras()) {
+                        val x = tr.extras
+                        put("extras", JSONObject().apply {
+                            put("tarpCount", x.tarpCount)
+                            put("tarpRate", x.tarpRate)
+                            put("hazmatPercent", x.hazmatPercent)
+                            put("reeferHours", x.reeferHours)
+                            put("reeferLitres", x.reeferLitres)
+                            put("reeferRatePerHour", x.reeferRatePerHour)
+                            put("preCool", x.preCool)
+                            put("preCoolPay", x.preCoolPay)
+                            put("tempNote", x.tempNote)
+                            put("drops", x.drops)
+                            put("payPerDrop", x.payPerDrop)
+                            put("moves", x.moves)
+                            put("payPerMove", x.payPerMove)
+                            put("portWaitMinutes", x.portWaitMinutes)
+                            put("portFreeMinutes", x.portFreeMinutes)
+                            put("portRatePerHour", x.portRatePerHour)
+                            put("cars", x.cars)
+                            put("payPerCar", x.payPerCar)
+                            put("tonnes", x.tonnes)
+                            put("payPerTonne", x.payPerTonne)
+                            put("loadWeightTonnes", x.loadWeightTonnes)
+                        })
+                    }
                 })
             }
         })
@@ -362,7 +412,10 @@ class ShiftRepository(context: Context?) {
             customDailyDrivingHours = so.optDouble("customDailyDrivingHours", d.customDailyDrivingHours),
             customContinuousDrivingHours = so.optDouble("customContinuousDrivingHours", d.customContinuousDrivingHours),
             customBreakMinutes = so.optInt("customBreakMinutes", d.customBreakMinutes),
-            customWeeklyDrivingHours = so.optDouble("customWeeklyDrivingHours", d.customWeeklyDrivingHours)
+            customWeeklyDrivingHours = so.optDouble("customWeeklyDrivingHours", d.customWeeklyDrivingHours),
+            vehicles = parseVehicles(so),
+            activeVehicleId = so.optString("activeVehicleId", ""),
+            extraRates = parseExtraRates(so.optJSONObject("extraRates"))
         )
         val ad = o.optJSONObject("activeDrive")?.let {
             ActiveDrive(
@@ -389,7 +442,10 @@ class ShiftRepository(context: Context?) {
                         detentionMinutes = t.optInt("detentionMinutes", 0),
                         nationalDaysAway = t.optInt("nationalDaysAway", 0),
                         internationalDaysAway = t.optInt("internationalDaysAway", 0),
-                        notes = t.optString("notes", "")
+                        notes = t.optString("notes", ""),
+                        vehicleId = t.optString("vehicleId", ""),
+                        truckType = TruckType.parse(t.optString("truckType", "")),
+                        extras = parseExtras(t.optJSONObject("extras"))
                     )
                 )
             }
@@ -433,6 +489,70 @@ class ShiftRepository(context: Context?) {
             expenses = expenses,
             driveSegments = drives,
             activeDrive = ad
+        )
+    }
+
+    private fun num(o: JSONObject, key: String): Double {
+        val v = o.optDouble(key, 0.0)
+        return if (v.isNaN() || v.isInfinite()) 0.0 else v
+    }
+
+    private fun parseVehicles(so: JSONObject): List<TruckVehicle> {
+        val out = mutableListOf<TruckVehicle>()
+        so.optJSONArray("vehicles")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val v = arr.optJSONObject(i) ?: continue
+                out.add(
+                    TruckVehicle(
+                        id = v.optString("id", UUID.randomUUID().toString()),
+                        name = v.optString("name", ""),
+                        type = TruckType.parse(v.optString("type", "")) ?: TruckType.OTHER
+                    )
+                )
+            }
+        }
+        return out
+    }
+
+    private fun parseExtraRates(o: JSONObject?): TruckExtraRates {
+        if (o == null) return TruckExtraRates()
+        return TruckExtraRates(
+            tarpRate = num(o, "tarpRate"),
+            hazmatPercent = num(o, "hazmatPercent"),
+            reeferRatePerHour = num(o, "reeferRatePerHour"),
+            preCoolPay = num(o, "preCoolPay"),
+            payPerDrop = num(o, "payPerDrop"),
+            payPerMove = num(o, "payPerMove"),
+            portRatePerHour = num(o, "portRatePerHour"),
+            payPerCar = num(o, "payPerCar"),
+            payPerTonne = num(o, "payPerTonne")
+        )
+    }
+
+    private fun parseExtras(o: JSONObject?): TripExtras {
+        if (o == null) return TripExtras()
+        return TripExtras(
+            tarpCount = o.optInt("tarpCount", 0),
+            tarpRate = num(o, "tarpRate"),
+            hazmatPercent = num(o, "hazmatPercent"),
+            reeferHours = num(o, "reeferHours"),
+            reeferLitres = num(o, "reeferLitres"),
+            reeferRatePerHour = num(o, "reeferRatePerHour"),
+            preCool = o.optBoolean("preCool", false),
+            preCoolPay = num(o, "preCoolPay"),
+            tempNote = o.optString("tempNote", ""),
+            drops = o.optInt("drops", 0),
+            payPerDrop = num(o, "payPerDrop"),
+            moves = o.optInt("moves", 0),
+            payPerMove = num(o, "payPerMove"),
+            portWaitMinutes = o.optInt("portWaitMinutes", 0),
+            portFreeMinutes = o.optInt("portFreeMinutes", 0),
+            portRatePerHour = num(o, "portRatePerHour"),
+            cars = o.optInt("cars", 0),
+            payPerCar = num(o, "payPerCar"),
+            tonnes = num(o, "tonnes"),
+            payPerTonne = num(o, "payPerTonne"),
+            loadWeightTonnes = num(o, "loadWeightTonnes")
         )
     }
 

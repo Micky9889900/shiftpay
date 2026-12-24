@@ -78,6 +78,18 @@ fun TripEditorDialog(
     var intlDays by remember { mutableStateOf(initial?.internationalDaysAway ?: 0) }
     var notes by remember { mutableStateOf(initial?.notes ?: "") }
 
+    // v1.3 truck type / vehicle / extras
+    val activeVehicle = settings.activeVehicle()
+    var vehicleId by remember {
+        mutableStateOf(
+            if (initial != null) initial.vehicleId
+            else activeVehicle?.id ?: ""
+        )
+    }
+    val tripType: TruckType? = if (initial != null && initial.vehicleId.isEmpty() && initial.truckType == null && vehicleId.isEmpty()) null
+        else settings.vehicles.firstOrNull { it.id == vehicleId }?.type ?: initial?.truckType ?: activeVehicle?.type
+    var extras by remember { mutableStateOf(initial?.extras ?: TruckerPayCalculator.defaultExtras(settings)) }
+
     val startMs = date.atTime(LocalTime.of(startMin / 60, startMin % 60)).atZone(zone).toInstant().toEpochMilli()
     val endMs = date.plusDays(endDayOffset.toLong()).atTime(LocalTime.of(endMin / 60, endMin % 60)).atZone(zone).toInstant().toEpochMilli()
     val distKm = unit.toKm(parseDecimal(distance) ?: 0.0)
@@ -98,7 +110,10 @@ fun TripEditorDialog(
         detentionMinutes = detention.toIntOrNull() ?: 0,
         nationalDaysAway = natDays,
         internationalDaysAway = intlDays,
-        notes = notes.trim()
+        notes = notes.trim(),
+        vehicleId = vehicleId,
+        truckType = tripType,
+        extras = extras
     )
     val bd = TruckerPayCalculator.breakdown(draft, settings)
     val dateFmt = remember { DateTimeFormatter.ofPattern("EEE, MMM d") }
@@ -171,6 +186,16 @@ fun TripEditorDialog(
                     CounterRow(stringResource(R.string.days_away_international), intlDays) { intlDays = it }
                 }
 
+                if (settings.vehicles.size > 1) {
+                    Text(stringResource(R.string.vehicle_label), color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    ChoiceChips(
+                        settings.vehicles.map { it.id }, vehicleId.ifEmpty { activeVehicle?.id },
+                        { id -> val i = settings.vehicles.indexOfFirst { it.id == id }; settings.vehicles.getOrNull(i)?.let { vehicleDisplayName(it, i) } ?: id },
+                        { vehicleId = it }, perRow = 2
+                    )
+                }
+                TripExtrasEditor(tripType, extras, settings, sym) { extras = it }
+
                 OutlinedTextField(notes, { notes = it }, label = { Text(stringResource(R.string.notes_optional)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
 
                 Column(
@@ -182,6 +207,7 @@ fun TripEditorDialog(
                     LabeledValue(stringResource(R.string.trip_pay), PayCalculator.formatMoney(bd.tripPayCents, currencySymbol))
                     LabeledValue(stringResource(R.string.detention_pay), PayCalculator.formatMoney(bd.detentionPayCents, currencySymbol))
                     LabeledValue(stringResource(R.string.per_diem), PayCalculator.formatMoney(bd.perDiemCents, currencySymbol))
+                    ExtrasPayRows(bd.extrasBreakdown, currencySymbol)
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(stringResource(R.string.gross_total), color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
                         Text(PayCalculator.formatMoney(bd.grossCents, currencySymbol), color = colors.emerald, fontWeight = FontWeight.Bold, fontSize = 20.sp)
@@ -217,13 +243,13 @@ private fun TimeAdjust(title: String, minutes: Int, onChange: (Int) -> Unit, mod
 }
 
 @Composable
-fun CounterRow(label: String, value: Int, onChange: (Int) -> Unit) {
+fun CounterRow(label: String, value: Int, max: Int = 60, onChange: (Int) -> Unit) {
     val colors = LocalShiftColors.current
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         Text(label, color = colors.textPrimary, fontSize = 14.sp, modifier = Modifier.weight(1f))
         IconButton(onClick = { if (value > 0) onChange(value - 1) }, modifier = Modifier.size(32.dp)) { Icon(Icons.Rounded.Remove, null, tint = colors.textPrimary) }
         Text(value.toString(), color = colors.textPrimary, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp))
-        IconButton(onClick = { if (value < 60) onChange(value + 1) }, modifier = Modifier.size(32.dp)) { Icon(Icons.Rounded.Add, null, tint = colors.textPrimary) }
+        IconButton(onClick = { if (value < max) onChange(value + 1) }, modifier = Modifier.size(32.dp)) { Icon(Icons.Rounded.Add, null, tint = colors.textPrimary) }
     }
 }
 

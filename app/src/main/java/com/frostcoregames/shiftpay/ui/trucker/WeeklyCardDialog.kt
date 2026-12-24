@@ -48,6 +48,7 @@ fun cardLabels(state: AppStateData, data: WeeklyCardData): CardLabels = CardLabe
     streak = stringResource(R.string.card_streak),
     streakValue = stringResource(R.string.card_streak_days, data.streakDays),
     region = regionLabel(state.trucker.settings.region),
+    truckType = state.trucker.settings.activeTruckType()?.let { truckTypeLabel(it) } ?: "",
     brandTagline = stringResource(R.string.card_tagline),
     playLink = stringResource(R.string.card_play_link)
 )

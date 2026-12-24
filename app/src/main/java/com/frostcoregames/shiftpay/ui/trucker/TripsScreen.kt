@@ -143,9 +143,15 @@ fun TripsScreen(
                         Text(
                             payModeLabel(trip.payMode) +
                                 (if (bd.detentionPayCents > 0) "  •  " + stringResource(R.string.detention_pay) else "") +
-                                (if (bd.perDiemCents > 0) "  •  " + stringResource(R.string.per_diem) else ""),
+                                (if (bd.perDiemCents > 0) "  •  " + stringResource(R.string.per_diem) else "") +
+                                (if (bd.extrasPayCents != 0L) "  •  " + stringResource(R.string.extras_pay) else ""),
                             color = colors.textSecondary, fontSize = 11.sp
                         )
+                        val ex = extrasSummary(trip.extras)
+                        val typeText = listOf(trip.truckType?.let { truckTypeLabel(it) } ?: "", ex).filter { it.isNotBlank() }.joinToString("  •  ")
+                        if (typeText.isNotBlank()) {
+                            Text(typeText, color = colors.cyan, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(PayCalculator.formatMoney(bd.grossCents, currency.symbol), color = colors.emerald, fontWeight = FontWeight.Bold, fontSize = 17.sp)
