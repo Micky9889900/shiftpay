@@ -36,7 +36,8 @@ fun RulesScreen(
     onDeleteJobRule: (String) -> Unit,
     onUpdateCurrency: (String) -> Unit,
     onUpdateTheme: (ThemePreference) -> Unit,
-    onOpenPrivacyOptions: () -> Unit
+    onOpenPrivacyOptions: () -> Unit,
+    onSwitchToTrucker: (() -> Unit)? = null
 ) {
     val colors = LocalShiftColors.current
     val currency = Currencies.byCode(state.currencyCode)
@@ -210,6 +211,16 @@ fun RulesScreen(
                     }
                     Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = colors.textSecondary)
                 }
+            }
+        }
+
+        if (onSwitchToTrucker != null) {
+            OutlinedButton(
+                onClick = onSwitchToTrucker,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Text(stringResource(R.string.switch_to_trucker))
             }
         }
 

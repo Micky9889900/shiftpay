@@ -1,9 +1,13 @@
 package com.frostcoregames.shiftpay
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -15,17 +19,21 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.frostcoregames.shiftpay.ads.AdConfig
 import com.frostcoregames.shiftpay.ads.AdManager
 import com.frostcoregames.shiftpay.ads.AdaptiveBannerAd
 import com.frostcoregames.shiftpay.ads.ConsentManager
+import com.frostcoregames.shiftpay.analytics.AnonymousStats
 import com.frostcoregames.shiftpay.data.ShiftRepository
 import com.frostcoregames.shiftpay.domain.*
 import com.frostcoregames.shiftpay.export.ReportExporter
+import com.frostcoregames.shiftpay.trucker.*
 import com.frostcoregames.shiftpay.ui.components.ShiftEditorDialog
 import com.frostcoregames.shiftpay.ui.screens.*
 import com.frostcoregames.shiftpay.ui.theme.LocalShiftColors
 import com.frostcoregames.shiftpay.ui.theme.ShiftPayTheme
+import com.frostcoregames.shiftpay.ui.trucker.*
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
@@ -39,11 +47,30 @@ private enum class MainTab(val labelRes: Int, val icon: ImageVector) {
     RULES(R.string.tab_rules, Icons.Rounded.Tune)
 }
 
-class MainActivity : ComponentActivity() {
+private enum class TruckerTab(val labelRes: Int, val icon: ImageVector) {
+    DRIVE(R.string.tab_drive, Icons.Rounded.LocalShipping),
+    TRIPS(R.string.tab_trips, Icons.Rounded.Route),
+    HOURS(R.string.tab_hours, Icons.Rounded.Timelapse),
+    PAYSLIP(R.string.tab_payslip, Icons.Rounded.ReceiptLong),
+    RULES(R.string.tab_rules, Icons.Rounded.Tune)
+}
+
+class MainActivity : AppCompatActivity() {
 
     private lateinit var repository: ShiftRepository
     private lateinit var consentManager: ConsentManager
     private var onboardingDoneForAppOpen: Boolean = false
+
+    private val notificationPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -54,6 +81,7 @@ class MainActivity : ComponentActivity() {
 
         val initialData = repository.load()
         onboardingDoneForAppOpen = initialData.onboardingCompleted
+        if (initialData.profile.languageTag.isNotBlank()) AppLanguages.apply(initialData.profile.languageTag)
 
         // Gather EU/GDPR UMP consent before initializing AdMob
         consentManager.gatherConsent(this) { canRequestAds ->
@@ -65,6 +93,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             var state by remember { mutableStateOf(initialData) }
             var privacyRequired by remember { mutableStateOf(consentManager.isPrivacyOptionsRequired) }
+            var showTruckerSetup by remember { mutableStateOf(false) }
 
             fun updateState(transform: (AppStateData) -> AppStateData) {
                 val next = transform(state)
@@ -73,20 +102,74 @@ class MainActivity : ComponentActivity() {
                 repository.save(next)
             }
 
+            // Anonymous weekly stats (only with consent), once per app start
+            LaunchedEffect(Unit) {
+                if (state.profile.dataConsent == DataConsent.GRANTED) {
+                    val lang = AppLanguages.currentLanguage(state.profile.languageTag)
+                    AnonymousStats.flushQueue(applicationContext)
+                    AnonymousStats.weeklyPayload(state, lang)?.let { (week, payload) ->
+                        if (payload.length() > 0) {
+                            AnonymousStats.sendOrQueue(applicationContext, payload)
+                            updateState { it.copy(profile = it.profile.copy(lastWeeklyStatsSentWeek = week)) }
+                        }
+                        // empty week: not marked, so trips added later for that week are still picked up
+                    }
+                }
+            }
+
             ShiftPayTheme(preference = state.themePreference) {
-                if (!state.onboardingCompleted) {
-                    OnboardingScreen(
-                        onFinish = { currencyCode, weeklyGoalCents, initialRule ->
+                val needsSetup = !state.onboardingCompleted || (!state.trucker.setupCompleted && state.trucker.mode == AppMode.TRUCKER) || showTruckerSetup
+                if (needsSetup) {
+                    val legacy = state.onboardingCompleted && state.trucker.mode == AppMode.SHIFTS
+                    TruckerSetupScreen(
+                        initial = state,
+                        legacyShiftUser = legacy || showTruckerSetup && state.trucker.mode == AppMode.SHIFTS,
+                        onLanguageChange = { tag -> AppLanguages.apply(tag) },
+                        onKeepShifts = {
+                            showTruckerSetup = false
+                            updateState {
+                                it.copy(
+                                    trucker = it.trucker.copy(setupCompleted = true, mode = AppMode.SHIFTS),
+                                    profile = it.profile.copy(profileSetupCompleted = true)
+                                )
+                            }
+                        },
+                        onFinish = { result ->
+                            showTruckerSetup = false
+                            val granted = result.dataConsent == DataConsent.GRANTED
+                            val anonId = if (granted) state.profile.anonymousId.ifBlank { AnonymousStats.newAnonymousId() } else state.profile.anonymousId
                             updateState {
                                 it.copy(
                                     onboardingCompleted = true,
-                                    currencyCode = currencyCode,
-                                    weeklyGoalCents = weeklyGoalCents,
-                                    jobs = listOf(initialRule),
-                                    activeJobId = initialRule.id
+                                    currencyCode = result.currencyCode,
+                                    weeklyGoalCents = if (result.weeklyGoalCents > 0) result.weeklyGoalCents else it.weeklyGoalCents,
+                                    trucker = it.trucker.copy(setupCompleted = true, mode = AppMode.TRUCKER, settings = result.settings),
+                                    profile = it.profile.copy(
+                                        languageTag = result.languageTag,
+                                        ageRange = result.ageRange,
+                                        countryCode = result.countryCode,
+                                        dataConsent = result.dataConsent,
+                                        anonymousId = anonId,
+                                        profileSetupCompleted = true
+                                    )
                                 )
                             }
-                            privacyRequired = consentManager.isPrivacyOptionsRequired
+                            AnonymousStats.applyAnalyticsConsent(applicationContext, granted)
+                            if (granted) {
+                                AnonymousStats.sendOrQueue(applicationContext, AnonymousStats.profilePayload(state.copy(profile = state.profile.copy(anonymousId = anonId, dataConsent = result.dataConsent)), AppLanguages.currentLanguage(result.languageTag)))
+                            }
+                        }
+                    )
+                } else if (state.trucker.mode == AppMode.TRUCKER) {
+                    TruckerAppShell(
+                        activity = this@MainActivity,
+                        state = state,
+                        privacyRequired = privacyRequired,
+                        onUpdateState = ::updateState,
+                        onOpenPrivacy = {
+                            consentManager.showPrivacyOptionsForm(this@MainActivity) {
+                                privacyRequired = consentManager.isPrivacyOptionsRequired
+                            }
                         }
                     )
                 } else {
@@ -99,7 +182,8 @@ class MainActivity : ComponentActivity() {
                             consentManager.showPrivacyOptionsForm(this@MainActivity) {
                                 privacyRequired = consentManager.isPrivacyOptionsRequired
                             }
-                        }
+                        },
+                        onSwitchToTrucker = { showTruckerSetup = true }
                     )
                 }
             }
@@ -112,13 +196,261 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** Closes the current live activity (if any) into a segment and starts [newStatus] (null = off duty). */
+internal fun transitionDrive(t: TruckerData, newStatus: DriveStatus?, now: Long): TruckerData {
+    val active = t.activeDrive
+    var segments = t.driveSegments
+    if (active != null) {
+        if (active.status == newStatus) return t
+        if (now > active.sinceEpochMillis) {
+            segments = segments + DriveSegment(status = active.status, startEpochMillis = active.sinceEpochMillis, endEpochMillis = now)
+        }
+    }
+    // keep ~120 days of activity
+    val cutoff = now - 120L * 24 * 60 * 60 * 1000
+    segments = segments.filter { it.endEpochMillis >= cutoff }
+    return t.copy(
+        driveSegments = segments,
+        activeDrive = newStatus?.let { ActiveDrive(it, now) }
+    )
+}
+
 @Composable
-private fun MainAppShell(
-    activity: ComponentActivity,
+private fun TruckerAppShell(
+    activity: MainActivity,
     state: AppStateData,
     privacyRequired: Boolean,
     onUpdateState: ((AppStateData) -> AppStateData) -> Unit,
     onOpenPrivacy: () -> Unit
+) {
+    val colors = LocalShiftColors.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val zone = ZoneId.systemDefault()
+
+    var tab by remember { mutableStateOf(TruckerTab.DRIVE) }
+    var showTripEditor by remember { mutableStateOf(false) }
+    var editingTrip by remember { mutableStateOf<TripEntry?>(null) }
+    var showExpenseEditor by remember { mutableStateOf(false) }
+
+    val breakdowns = remember(state.shifts, state.jobs) {
+        PayCalculator.calculateAllShifts(state.shifts, { id -> state.jobFor(id) }, zone)
+    }
+    val currency = Currencies.byCode(state.currencyCode)
+
+    fun monthRange(ym: YearMonth): Pair<Long, Long> {
+        val s = ym.atDay(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val e = ym.plusMonths(1).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1
+        return s to e
+    }
+
+    Scaffold(
+        containerColor = colors.background,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        bottomBar = {
+            Column(modifier = Modifier.background(colors.surface)) {
+                // Same policy-safe banner placement as v1.0: above the navigation bar on the main list screens
+                if (tab == TruckerTab.DRIVE || tab == TruckerTab.TRIPS) {
+                    HorizontalDivider(color = colors.border, thickness = 0.8.dp)
+                    AdaptiveBannerAd()
+                }
+                HorizontalDivider(color = colors.border, thickness = 0.8.dp)
+                NavigationBar(containerColor = colors.surface, tonalElevation = 0.dp) {
+                    TruckerTab.values().forEach { t ->
+                        NavigationBarItem(
+                            selected = t == tab,
+                            onClick = { tab = t },
+                            icon = { Icon(t.icon, contentDescription = stringResource(t.labelRes)) },
+                            label = { Text(stringResource(t.labelRes), maxLines = 1) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = colors.emerald,
+                                selectedTextColor = colors.emerald,
+                                indicatorColor = colors.emerald.copy(alpha = 0.15f),
+                                unselectedIconColor = colors.textSecondary,
+                                unselectedTextColor = colors.textSecondary
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    ) { innerPadding ->
+        Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+            when (tab) {
+                TruckerTab.DRIVE -> TruckerDashboardScreen(
+                    state = state,
+                    onDriveStatus = { st ->
+                        val wasDriving = state.trucker.activeDrive?.status == DriveStatus.DRIVING
+                        onUpdateState { it.copy(trucker = transitionDrive(it.trucker, st, System.currentTimeMillis())) }
+                        if (st == DriveStatus.DRIVING && !wasDriving) activity.requestNotificationPermissionIfNeeded()
+                        BreakReminderScheduler.reschedule(context)
+                    },
+                    onEndDuty = {
+                        onUpdateState { it.copy(trucker = transitionDrive(it.trucker, null, System.currentTimeMillis())) }
+                        BreakReminderScheduler.cancel(context)
+                    },
+                    onAddTrip = { editingTrip = null; showTripEditor = true },
+                    onAddExpense = { showExpenseEditor = true },
+                    onOpenHours = { tab = TruckerTab.HOURS }
+                )
+
+                TruckerTab.TRIPS -> TripsScreen(
+                    state = state,
+                    onAddTrip = { editingTrip = null; showTripEditor = true },
+                    onEditTrip = { editingTrip = it; showTripEditor = true },
+                    onDeleteTrip = { trip ->
+                        onUpdateState { it.copy(trucker = it.trucker.copy(trips = it.trucker.trips.filterNot { x -> x.id == trip.id })) }
+                        scope.launch {
+                            val res = snackbarHostState.showSnackbar(context.getString(R.string.trip_deleted), context.getString(R.string.undo), duration = SnackbarDuration.Short)
+                            if (res == SnackbarResult.ActionPerformed) {
+                                onUpdateState { it.copy(trucker = it.trucker.copy(trips = it.trucker.trips + trip)) }
+                            }
+                        }
+                    },
+                    onAddExpense = { showExpenseEditor = true },
+                    onDeleteExpense = { e ->
+                        onUpdateState { it.copy(trucker = it.trucker.copy(expenses = it.trucker.expenses.filterNot { x -> x.id == e.id })) }
+                        scope.launch {
+                            val res = snackbarHostState.showSnackbar(context.getString(R.string.expense_deleted), context.getString(R.string.undo), duration = SnackbarDuration.Short)
+                            if (res == SnackbarResult.ActionPerformed) {
+                                onUpdateState { it.copy(trucker = it.trucker.copy(expenses = it.trucker.expenses + e)) }
+                            }
+                        }
+                    },
+                    onExportCsv = { ym ->
+                        val (s, e) = monthRange(ym)
+                        ReportExporter.exportTruckerCsvAndShare(
+                            context, ym.toString(),
+                            state.trucker.trips.filter { it.startEpochMillis in s..e },
+                            state.trucker.expenses.filter { it.epochMillis in s..e },
+                            state.trucker.settings, currency
+                        )
+                    },
+                    onExportPdf = { ym ->
+                        val (s, e) = monthRange(ym)
+                        val doExport = {
+                            val trips = state.trucker.trips.filter { it.startEpochMillis in s..e }
+                            val expenses = state.trucker.expenses.filter { it.epochMillis in s..e }
+                            val summary = TruckerPayCalculator.summarizePeriod(state.trucker.trips, state.trucker.expenses, state.trucker.driveSegments, state.trucker.settings, s, e)
+                            ReportExporter.exportTruckerPdfAndShare(context, ym.toString(), trips, expenses, summary, state.trucker.settings, currency)
+                        }
+                        if (state.pdfUnlockUntilEpochMillis > System.currentTimeMillis()) {
+                            doExport()
+                        } else {
+                            AdManager.showRewardedAd(
+                                activity = activity,
+                                onRewardEarned = {
+                                    onUpdateState { it.copy(pdfUnlockUntilEpochMillis = System.currentTimeMillis() + AdConfig.PDF_REWARD_UNLOCK_MS) }
+                                    doExport()
+                                },
+                                onUnavailable = {
+                                    scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.ad_loading)) }
+                                }
+                            )
+                        }
+                    }
+                )
+
+                TruckerTab.HOURS -> DrivingHoursScreen(
+                    state = state,
+                    onRuleSetChange = { r -> onUpdateState { it.copy(trucker = it.trucker.copy(settings = it.trucker.settings.copy(ruleSet = r))) } },
+                    onToggleReminders = { v ->
+                        onUpdateState { it.copy(trucker = it.trucker.copy(settings = it.trucker.settings.copy(breakRemindersEnabled = v))) }
+                        if (v) activity.requestNotificationPermissionIfNeeded()
+                        BreakReminderScheduler.reschedule(context)
+                    },
+                    onDeleteSegment = { seg ->
+                        onUpdateState { it.copy(trucker = it.trucker.copy(driveSegments = it.trucker.driveSegments.filterNot { x -> x.id == seg.id })) }
+                    }
+                )
+
+                TruckerTab.PAYSLIP -> PayslipScreen(
+                    state = state,
+                    breakdowns = breakdowns,
+                    onSaveAudit = { record -> onUpdateState { it.copy(payslipAudits = listOf(record) + it.payslipAudits.take(19)) } },
+                    includeTrucker = true
+                )
+
+                TruckerTab.RULES -> TruckerRulesScreen(
+                    state = state,
+                    showPrivacyButton = privacyRequired,
+                    onSettingsChange = { s ->
+                        onUpdateState { it.copy(trucker = it.trucker.copy(settings = s)) }
+                        BreakReminderScheduler.reschedule(context)
+                    },
+                    onRegionChange = { region ->
+                        // Region change only updates the region label; pay & rules stay as the driver set them
+                        onUpdateState { it.copy(trucker = it.trucker.copy(settings = it.trucker.settings.copy(region = region))) }
+                    },
+                    onLanguageChange = { tag ->
+                        onUpdateState { it.copy(profile = it.profile.copy(languageTag = tag)) }
+                        AppLanguages.apply(tag)
+                    },
+                    onUpdateCurrency = { code -> onUpdateState { it.copy(currencyCode = code) } },
+                    onUpdateTheme = { pref -> onUpdateState { it.copy(themePreference = pref) } },
+                    onDataConsentChange = { granted ->
+                        if (granted) {
+                            val id = state.profile.anonymousId.ifBlank { AnonymousStats.newAnonymousId() }
+                            onUpdateState { it.copy(profile = it.profile.copy(dataConsent = DataConsent.GRANTED, anonymousId = id)) }
+                            AnonymousStats.applyAnalyticsConsent(context, true)
+                            AnonymousStats.sendOrQueue(context, AnonymousStats.profilePayload(state.copy(profile = state.profile.copy(anonymousId = id, dataConsent = DataConsent.GRANTED)), AppLanguages.currentLanguage(state.profile.languageTag)))
+                        } else {
+                            AnonymousStats.deleteRemote(context, state.profile.anonymousId)
+                            AnonymousStats.clearQueue(context)
+                            AnonymousStats.applyAnalyticsConsent(context, false)
+                            onUpdateState { it.copy(profile = it.profile.copy(dataConsent = DataConsent.DECLINED)) }
+                        }
+                    },
+                    onSwitchToShifts = { onUpdateState { it.copy(trucker = it.trucker.copy(mode = AppMode.SHIFTS, setupCompleted = true)) } },
+                    onOpenPrivacyOptions = onOpenPrivacy,
+                    onEditWeeklyGoal = { cents -> onUpdateState { it.copy(weeklyGoalCents = cents) } }
+                )
+            }
+        }
+    }
+
+    if (showTripEditor) {
+        TripEditorDialog(
+            initial = editingTrip,
+            settings = state.trucker.settings,
+            currencySymbol = currency.symbol,
+            onDismiss = { showTripEditor = false },
+            onSave = { trip ->
+                val isNew = editingTrip == null
+                val nextCount = if (isNew) state.savedShiftCountForAds + 1 else state.savedShiftCountForAds
+                onUpdateState {
+                    val list = if (isNew) it.trucker.trips + trip else it.trucker.trips.map { x -> if (x.id == trip.id) trip else x }
+                    it.copy(trucker = it.trucker.copy(trips = list), savedShiftCountForAds = nextCount)
+                }
+                showTripEditor = false
+                if (isNew) AdManager.maybeShowInterstitial(activity, nextCount)
+            }
+        )
+    }
+
+    if (showExpenseEditor) {
+        ExpenseEditorDialog(
+            settings = state.trucker.settings,
+            currencySymbol = currency.symbol,
+            trips = state.trucker.trips,
+            onDismiss = { showExpenseEditor = false },
+            onSave = { e ->
+                onUpdateState { it.copy(trucker = it.trucker.copy(expenses = it.trucker.expenses + e)) }
+                showExpenseEditor = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun MainAppShell(
+    activity: MainActivity,
+    state: AppStateData,
+    privacyRequired: Boolean,
+    onUpdateState: ((AppStateData) -> AppStateData) -> Unit,
+    onOpenPrivacy: () -> Unit,
+    onSwitchToTrucker: () -> Unit
 ) {
     val colors = LocalShiftColors.current
     val context = LocalContext.current
@@ -140,20 +472,15 @@ private fun MainAppShell(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
             Column(modifier = Modifier.background(colors.surface)) {
-                // Policy-safe Adaptive Banner on Today & History above the navigation bar
                 if (currentTab == MainTab.TODAY || currentTab == MainTab.HISTORY) {
                     HorizontalDivider(color = colors.border, thickness = 0.8.dp)
                     AdaptiveBannerAd()
                 }
                 HorizontalDivider(color = colors.border, thickness = 0.8.dp)
-                NavigationBar(
-                    containerColor = colors.surface,
-                    tonalElevation = 0.dp
-                ) {
+                NavigationBar(containerColor = colors.surface, tonalElevation = 0.dp) {
                     MainTab.values().forEach { tab ->
-                        val selected = tab == currentTab
                         NavigationBarItem(
-                            selected = selected,
+                            selected = tab == currentTab,
                             onClick = { currentTab = tab },
                             icon = { Icon(tab.icon, contentDescription = stringResource(tab.labelRes)) },
                             label = { Text(stringResource(tab.labelRes)) },
@@ -170,33 +497,20 @@ private fun MainAppShell(
             }
         }
     ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
+        Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
             when (currentTab) {
                 MainTab.TODAY -> DashboardScreen(
                     state = state,
                     breakdowns = breakdowns,
                     onClockIn = {
                         val now = System.currentTimeMillis()
-                        onUpdateState {
-                            it.copy(
-                                activeShift = ActiveShift(
-                                    jobId = it.activeJobId,
-                                    startEpochMillis = now
-                                )
-                            )
-                        }
+                        onUpdateState { it.copy(activeShift = ActiveShift(jobId = it.activeJobId, startEpochMillis = now)) }
                     },
                     onClockOut = {
                         val active = state.activeShift ?: return@DashboardScreen
                         val now = System.currentTimeMillis()
                         val totalBreakMs = active.accumulatedBreakMillis +
-                            if (active.isOnBreak && active.breakStartEpochMillis != null) {
-                                (now - active.breakStartEpochMillis).coerceAtLeast(0L)
-                            } else 0L
+                            if (active.isOnBreak && active.breakStartEpochMillis != null) (now - active.breakStartEpochMillis).coerceAtLeast(0L) else 0L
                         val breakMin = (totalBreakMs / 60_000.0).roundToInt()
                         val endEpoch = maxOf(now, active.startEpochMillis + 60_000L)
                         val completed = ShiftEntry(
@@ -208,19 +522,11 @@ private fun MainAppShell(
                             notes = active.notes
                         )
                         val nextCount = state.savedShiftCountForAds + 1
-                        onUpdateState {
-                            it.copy(
-                                activeShift = null,
-                                shifts = it.shifts + completed,
-                                savedShiftCountForAds = nextCount
-                            )
-                        }
+                        onUpdateState { it.copy(activeShift = null, shifts = it.shifts + completed, savedShiftCountForAds = nextCount) }
                         val b = PayCalculator.calculateShift(completed, state.jobFor(completed.jobId), 0, zone)
                         val curr = Currencies.byCode(state.currencyCode)
                         scope.launch {
-                            snackbarHostState.showSnackbar(
-                                "Shift saved: ${PayCalculator.formatMoney(b.totalPayCents, curr.symbol)} (${PayCalculator.formatHours(b.totalWorkedMinutes)})"
-                            )
+                            snackbarHostState.showSnackbar("Shift saved: ${PayCalculator.formatMoney(b.totalPayCents, curr.symbol)} (${PayCalculator.formatHours(b.totalWorkedMinutes)})")
                         }
                         AdManager.maybeShowInterstitial(activity, nextCount)
                     },
@@ -229,16 +535,9 @@ private fun MainAppShell(
                         val now = System.currentTimeMillis()
                         val updated = if (active.isOnBreak) {
                             val added = active.breakStartEpochMillis?.let { (now - it).coerceAtLeast(0L) } ?: 0L
-                            active.copy(
-                                isOnBreak = false,
-                                breakStartEpochMillis = null,
-                                accumulatedBreakMillis = active.accumulatedBreakMillis + added
-                            )
+                            active.copy(isOnBreak = false, breakStartEpochMillis = null, accumulatedBreakMillis = active.accumulatedBreakMillis + added)
                         } else {
-                            active.copy(
-                                isOnBreak = true,
-                                breakStartEpochMillis = now
-                            )
+                            active.copy(isOnBreak = true, breakStartEpochMillis = now)
                         }
                         onUpdateState { it.copy(activeShift = updated) }
                     },
@@ -251,12 +550,8 @@ private fun MainAppShell(
                         editorInitialDate = LocalDate.now(zone)
                         showEditor = true
                     },
-                    onSelectJob = { id ->
-                        onUpdateState { it.copy(activeJobId = id) }
-                    },
-                    onEditWeeklyGoal = { cents ->
-                        onUpdateState { it.copy(weeklyGoalCents = cents) }
-                    }
+                    onSelectJob = { id -> onUpdateState { it.copy(activeJobId = id) } },
+                    onEditWeeklyGoal = { cents -> onUpdateState { it.copy(weeklyGoalCents = cents) } }
                 )
 
                 MainTab.HISTORY -> HistoryScreen(
@@ -267,62 +562,32 @@ private fun MainAppShell(
                         editorInitialDate = d
                         showEditor = true
                     },
-                    onEditShift = { sh ->
-                        editorShift = sh
-                        showEditor = true
-                    },
+                    onEditShift = { sh -> editorShift = sh; showEditor = true },
                     onDeleteShift = { sh ->
                         onUpdateState { it.copy(shifts = it.shifts.filterNot { item -> item.id == sh.id }) }
                         scope.launch {
-                            val res = snackbarHostState.showSnackbar(
-                                message = "Shift deleted",
-                                actionLabel = "Undo",
-                                duration = SnackbarDuration.Short
-                            )
-                            if (res == SnackbarResult.ActionPerformed) {
-                                onUpdateState { it.copy(shifts = it.shifts + sh) }
-                            }
+                            val res = snackbarHostState.showSnackbar(message = "Shift deleted", actionLabel = "Undo", duration = SnackbarDuration.Short)
+                            if (res == SnackbarResult.ActionPerformed) onUpdateState { it.copy(shifts = it.shifts + sh) }
                         }
                     },
                     onExportCsv = { ym: YearMonth, list ->
-                        ReportExporter.exportCsvAndShare(
-                            context = context,
-                            periodLabel = ym.toString(),
-                            shifts = list,
-                            breakdowns = breakdowns,
-                            jobLookup = { id -> state.jobFor(id) },
-                            currency = Currencies.byCode(state.currencyCode)
-                        )
+                        ReportExporter.exportCsvAndShare(context, ym.toString(), list, breakdowns, { id -> state.jobFor(id) }, Currencies.byCode(state.currencyCode))
                     },
                     onExportPdf = { ym: YearMonth, list ->
-                        val isUnlocked = state.pdfUnlockUntilEpochMillis > System.currentTimeMillis()
                         val doExport = {
                             val summary = PayCalculator.summarize(list.mapNotNull { breakdowns[it.id] })
-                            ReportExporter.exportPdfAndShare(
-                                context = context,
-                                periodLabel = ym.toString(),
-                                shifts = list,
-                                breakdowns = breakdowns,
-                                summary = summary,
-                                jobLookup = { id -> state.jobFor(id) },
-                                currency = Currencies.byCode(state.currencyCode)
-                            )
+                            ReportExporter.exportPdfAndShare(context, ym.toString(), list, breakdowns, summary, { id -> state.jobFor(id) }, Currencies.byCode(state.currencyCode))
                         }
-                        if (isUnlocked) {
+                        if (state.pdfUnlockUntilEpochMillis > System.currentTimeMillis()) {
                             doExport()
                         } else {
                             AdManager.showRewardedAd(
                                 activity = activity,
                                 onRewardEarned = {
-                                    val until = System.currentTimeMillis() + AdConfig.PDF_REWARD_UNLOCK_MS
-                                    onUpdateState { it.copy(pdfUnlockUntilEpochMillis = until) }
+                                    onUpdateState { it.copy(pdfUnlockUntilEpochMillis = System.currentTimeMillis() + AdConfig.PDF_REWARD_UNLOCK_MS) }
                                     doExport()
                                 },
-                                onUnavailable = {
-                                    scope.launch {
-                                        snackbarHostState.showSnackbar("Rewarded ad is loading. Please try again in a moment.")
-                                    }
-                                }
+                                onUnavailable = { scope.launch { snackbarHostState.showSnackbar("Rewarded ad is loading. Please try again in a moment.") } }
                             )
                         }
                     }
@@ -331,9 +596,7 @@ private fun MainAppShell(
                 MainTab.PAYSLIP -> PayslipScreen(
                     state = state,
                     breakdowns = breakdowns,
-                    onSaveAudit = { record ->
-                        onUpdateState { it.copy(payslipAudits = listOf(record) + it.payslipAudits.take(19)) }
-                    }
+                    onSaveAudit = { record -> onUpdateState { it.copy(payslipAudits = listOf(record) + it.payslipAudits.take(19)) } }
                 )
 
                 MainTab.RULES -> RulesScreen(
@@ -343,11 +606,7 @@ private fun MainAppShell(
                     onSaveJobRule = { rule ->
                         onUpdateState {
                             val exists = it.jobs.any { j -> j.id == rule.id }
-                            val updatedJobs = if (exists) {
-                                it.jobs.map { j -> if (j.id == rule.id) rule else j }
-                            } else {
-                                it.jobs + rule
-                            }
+                            val updatedJobs = if (exists) it.jobs.map { j -> if (j.id == rule.id) rule else j } else it.jobs + rule
                             it.copy(jobs = updatedJobs, activeJobId = rule.id)
                         }
                     },
@@ -355,15 +614,13 @@ private fun MainAppShell(
                         onUpdateState {
                             val remaining = it.jobs.filterNot { j -> j.id == id }
                             if (remaining.isEmpty()) it
-                            else it.copy(
-                                jobs = remaining,
-                                activeJobId = if (it.activeJobId == id) remaining.first().id else it.activeJobId
-                            )
+                            else it.copy(jobs = remaining, activeJobId = if (it.activeJobId == id) remaining.first().id else it.activeJobId)
                         }
                     },
                     onUpdateCurrency = { code -> onUpdateState { it.copy(currencyCode = code) } },
                     onUpdateTheme = { pref -> onUpdateState { it.copy(themePreference = pref) } },
-                    onOpenPrivacyOptions = onOpenPrivacy
+                    onOpenPrivacyOptions = onOpenPrivacy,
+                    onSwitchToTrucker = onSwitchToTrucker
                 )
             }
         }
@@ -381,17 +638,11 @@ private fun MainAppShell(
                 val isNew = editorShift == null
                 val nextCount = if (isNew) state.savedShiftCountForAds + 1 else state.savedShiftCountForAds
                 onUpdateState {
-                    val updatedList = if (isNew) {
-                        it.shifts + saved
-                    } else {
-                        it.shifts.map { item -> if (item.id == saved.id) saved else item }
-                    }
+                    val updatedList = if (isNew) it.shifts + saved else it.shifts.map { item -> if (item.id == saved.id) saved else item }
                     it.copy(shifts = updatedList, savedShiftCountForAds = nextCount)
                 }
                 showEditor = false
-                if (isNew) {
-                    AdManager.maybeShowInterstitial(activity, nextCount)
-                }
+                if (isNew) AdManager.maybeShowInterstitial(activity, nextCount)
             }
         )
     }

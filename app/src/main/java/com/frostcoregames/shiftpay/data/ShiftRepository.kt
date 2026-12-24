@@ -2,12 +2,14 @@ package com.frostcoregames.shiftpay.data
 
 import android.content.Context
 import com.frostcoregames.shiftpay.domain.*
+import com.frostcoregames.shiftpay.trucker.*
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.UUID
 
-class ShiftRepository(context: Context) {
-    private val dataFile = File(context.filesDir, "shiftpay_state_v1.json")
+class ShiftRepository(context: Context?) {
+    private val dataFile = File(context?.filesDir ?: File("."), "shiftpay_state_v1.json")
 
     fun load(): AppStateData {
         if (!dataFile.exists()) return AppStateData()
@@ -15,6 +17,11 @@ class ShiftRepository(context: Context) {
             val raw = dataFile.readText(Charsets.UTF_8)
             parseState(JSONObject(raw))
         } catch (_: Exception) {
+            // Never destroy unreadable data: keep a copy before starting fresh
+            try {
+                dataFile.copyTo(File(dataFile.parentFile, "shiftpay_state_unreadable_" + System.currentTimeMillis() + ".json"), overwrite = true)
+            } catch (_: Exception) {
+            }
             AppStateData()
         }
     }
@@ -32,7 +39,7 @@ class ShiftRepository(context: Context) {
         }
     }
 
-    private fun serializeState(s: AppStateData): JSONObject = JSONObject().apply {
+    internal fun serializeState(s: AppStateData): JSONObject = JSONObject().apply {
         put("onboardingCompleted", s.onboardingCompleted)
         put("currencyCode", s.currencyCode)
         put("themePreference", s.themePreference.name)
@@ -40,6 +47,19 @@ class ShiftRepository(context: Context) {
         put("activeJobId", s.activeJobId)
         put("pdfUnlockUntilEpochMillis", s.pdfUnlockUntilEpochMillis)
         put("savedShiftCountForAds", s.savedShiftCountForAds)
+
+        put("trucker", serializeTrucker(s.trucker))
+
+        put("profile", JSONObject().apply {
+            val p = s.profile
+            put("languageTag", p.languageTag)
+            if (p.ageRange != null) put("ageRange", p.ageRange.name)
+            put("countryCode", p.countryCode)
+            put("dataConsent", p.dataConsent.name)
+            put("anonymousId", p.anonymousId)
+            put("lastWeeklyStatsSentWeek", p.lastWeeklyStatsSentWeek)
+            put("profileSetupCompleted", p.profileSetupCompleted)
+        })
 
         put("jobs", JSONArray().apply {
             s.jobs.forEach { j ->
@@ -104,7 +124,7 @@ class ShiftRepository(context: Context) {
         })
     }
 
-    private fun parseState(o: JSONObject): AppStateData {
+    internal fun parseState(o: JSONObject): AppStateData {
         val jobsArr = o.optJSONArray("jobs")
         val jobs = mutableListOf<PayRule>()
         if (jobsArr != null) {
@@ -199,7 +219,219 @@ class ShiftRepository(context: Context) {
             shifts = shifts,
             payslipAudits = audits,
             pdfUnlockUntilEpochMillis = o.optLong("pdfUnlockUntilEpochMillis", 0L),
-            savedShiftCountForAds = o.optInt("savedShiftCountForAds", 0)
+            savedShiftCountForAds = o.optInt("savedShiftCountForAds", 0),
+            trucker = parseTrucker(o),
+            profile = parseProfile(o)
         )
+    }
+
+    private fun parseProfile(root: JSONObject): UserProfile {
+        val o = root.optJSONObject("profile") ?: return UserProfile()
+        val age = o.optString("ageRange", "").takeIf { it.isNotEmpty() }?.let { n ->
+            try { AgeRange.valueOf(n) } catch (_: Exception) { null }
+        }
+        return UserProfile(
+            languageTag = o.optString("languageTag", ""),
+            ageRange = age,
+            countryCode = o.optString("countryCode", ""),
+            dataConsent = enumOr(o.optString("dataConsent"), DataConsent.NOT_ASKED),
+            anonymousId = o.optString("anonymousId", ""),
+            lastWeeklyStatsSentWeek = o.optString("lastWeeklyStatsSentWeek", ""),
+            profileSetupCompleted = o.optBoolean("profileSetupCompleted", false)
+        )
+    }
+
+    private fun serializeTrucker(t: TruckerData): JSONObject = JSONObject().apply {
+        put("setupCompleted", t.setupCompleted)
+        put("mode", t.mode.name)
+        put("settings", JSONObject().apply {
+            val s = t.settings
+            put("payMode", s.payMode.name)
+            put("ratePerKm", s.ratePerKm)
+            put("ratePerLoad", s.ratePerLoad)
+            put("percentOfLoad", s.percentOfLoad)
+            put("hourlyRate", s.hourlyRate)
+            put("perDiemPerDay", s.perDiemPerDay)
+            put("perDiemInternational", s.perDiemInternational)
+            put("detentionFreeMinutes", s.detentionFreeMinutes)
+            put("detentionRatePerHour", s.detentionRatePerHour)
+            put("distanceUnit", s.distanceUnit.name)
+            put("ruleSet", s.ruleSet.name)
+            put("breakRemindersEnabled", s.breakRemindersEnabled)
+            put("region", s.region.name)
+            put("trackCashAdvances", s.trackCashAdvances)
+            put("customDailyDrivingHours", s.customDailyDrivingHours)
+            put("customContinuousDrivingHours", s.customContinuousDrivingHours)
+            put("customBreakMinutes", s.customBreakMinutes)
+            put("customWeeklyDrivingHours", s.customWeeklyDrivingHours)
+        })
+        if (t.activeDrive != null) {
+            put("activeDrive", JSONObject().apply {
+                put("status", t.activeDrive.status.name)
+                put("sinceEpochMillis", t.activeDrive.sinceEpochMillis)
+            })
+        }
+        put("trips", JSONArray().apply {
+            t.trips.forEach { tr ->
+                put(JSONObject().apply {
+                    put("id", tr.id)
+                    put("startEpochMillis", tr.startEpochMillis)
+                    put("endEpochMillis", tr.endEpochMillis)
+                    put("fromLocation", tr.fromLocation)
+                    put("toLocation", tr.toLocation)
+                    put("loadNumber", tr.loadNumber)
+                    put("distanceKm", tr.distanceKm)
+                    put("payMode", tr.payMode.name)
+                    put("rateValue", tr.rateValue)
+                    put("percentValue", tr.percentValue)
+                    put("detentionMinutes", tr.detentionMinutes)
+                    put("nationalDaysAway", tr.nationalDaysAway)
+                    put("internationalDaysAway", tr.internationalDaysAway)
+                    put("notes", tr.notes)
+                })
+            }
+        })
+        put("expenses", JSONArray().apply {
+            t.expenses.forEach { e ->
+                put(JSONObject().apply {
+                    put("id", e.id)
+                    put("epochMillis", e.epochMillis)
+                    put("category", e.category.name)
+                    put("amountCents", e.amountCents)
+                    if (e.tripId != null) put("tripId", e.tripId)
+                    put("note", e.note)
+                    put("kind", e.kind.name)
+                })
+            }
+        })
+        put("driveSegments", JSONArray().apply {
+            t.driveSegments.forEach { d ->
+                put(JSONObject().apply {
+                    put("id", d.id)
+                    put("status", d.status.name)
+                    put("startEpochMillis", d.startEpochMillis)
+                    put("endEpochMillis", d.endEpochMillis)
+                })
+            }
+        })
+    }
+
+    private inline fun <reified E : Enum<E>> enumOr(name: String?, fallback: E): E =
+        try {
+            if (name.isNullOrEmpty()) fallback else java.lang.Enum.valueOf(E::class.java, name)
+        } catch (_: Exception) {
+            fallback
+        }
+
+    /**
+     * v1.0 saves have no "trucker" object. Existing v1.0 users (onboarding already done)
+     * keep the classic shift screens until they choose the trucker edition.
+     */
+    private fun parseTrucker(root: JSONObject): TruckerData {
+        val o = root.optJSONObject("trucker")
+        if (o == null) {
+            val legacyUser = root.optBoolean("onboardingCompleted", false)
+            return TruckerData(
+                setupCompleted = false,
+                mode = if (legacyUser) AppMode.SHIFTS else AppMode.TRUCKER
+            )
+        }
+        val so = o.optJSONObject("settings")
+        val d = TruckerSettings()
+        val settings = if (so == null) d else TruckerSettings(
+            payMode = enumOr(so.optString("payMode"), d.payMode),
+            ratePerKm = so.optDouble("ratePerKm", d.ratePerKm),
+            ratePerLoad = so.optDouble("ratePerLoad", d.ratePerLoad),
+            percentOfLoad = so.optDouble("percentOfLoad", d.percentOfLoad),
+            hourlyRate = so.optDouble("hourlyRate", d.hourlyRate),
+            perDiemPerDay = so.optDouble("perDiemPerDay", d.perDiemPerDay),
+            perDiemInternational = so.optDouble("perDiemInternational", d.perDiemInternational),
+            detentionFreeMinutes = so.optInt("detentionFreeMinutes", d.detentionFreeMinutes),
+            detentionRatePerHour = so.optDouble("detentionRatePerHour", d.detentionRatePerHour),
+            distanceUnit = enumOr(so.optString("distanceUnit"), d.distanceUnit),
+            ruleSet = enumOr(so.optString("ruleSet"), d.ruleSet),
+            breakRemindersEnabled = so.optBoolean("breakRemindersEnabled", d.breakRemindersEnabled),
+            region = enumOr(so.optString("region"), d.region),
+            trackCashAdvances = so.optBoolean("trackCashAdvances", d.trackCashAdvances),
+            customDailyDrivingHours = so.optDouble("customDailyDrivingHours", d.customDailyDrivingHours),
+            customContinuousDrivingHours = so.optDouble("customContinuousDrivingHours", d.customContinuousDrivingHours),
+            customBreakMinutes = so.optInt("customBreakMinutes", d.customBreakMinutes),
+            customWeeklyDrivingHours = so.optDouble("customWeeklyDrivingHours", d.customWeeklyDrivingHours)
+        )
+        val ad = o.optJSONObject("activeDrive")?.let {
+            ActiveDrive(
+                status = enumOr(it.optString("status"), DriveStatus.DRIVING),
+                sinceEpochMillis = it.optLong("sinceEpochMillis", System.currentTimeMillis())
+            )
+        }
+        val trips = mutableListOf<TripEntry>()
+        o.optJSONArray("trips")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val t = arr.getJSONObject(i)
+                trips.add(
+                    TripEntry(
+                        id = t.optString("id", UUID.randomUUID().toString()),
+                        startEpochMillis = t.optLong("startEpochMillis"),
+                        endEpochMillis = t.optLong("endEpochMillis"),
+                        fromLocation = t.optString("fromLocation", ""),
+                        toLocation = t.optString("toLocation", ""),
+                        loadNumber = t.optString("loadNumber", ""),
+                        distanceKm = t.optDouble("distanceKm", 0.0),
+                        payMode = enumOr(t.optString("payMode"), TripPayMode.PER_DISTANCE),
+                        rateValue = t.optDouble("rateValue", 0.0),
+                        percentValue = t.optDouble("percentValue", 0.0),
+                        detentionMinutes = t.optInt("detentionMinutes", 0),
+                        nationalDaysAway = t.optInt("nationalDaysAway", 0),
+                        internationalDaysAway = t.optInt("internationalDaysAway", 0),
+                        notes = t.optString("notes", "")
+                    )
+                )
+            }
+        }
+        val expenses = mutableListOf<ExpenseEntry>()
+        o.optJSONArray("expenses")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val e = arr.getJSONObject(i)
+                expenses.add(
+                    ExpenseEntry(
+                        id = e.optString("id", UUID.randomUUID().toString()),
+                        epochMillis = e.optLong("epochMillis"),
+                        category = enumOr(e.optString("category"), ExpenseCategory.OTHER),
+                        amountCents = e.optLong("amountCents", 0L),
+                        tripId = if (e.has("tripId")) e.optString("tripId") else null,
+                        note = e.optString("note", ""),
+                        kind = enumOr(e.optString("kind"), AdvanceKind.EXPENSE)
+                    )
+                )
+            }
+        }
+        val drives = mutableListOf<DriveSegment>()
+        o.optJSONArray("driveSegments")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val s = arr.getJSONObject(i)
+                drives.add(
+                    DriveSegment(
+                        id = s.optString("id", UUID.randomUUID().toString()),
+                        status = enumOr(s.optString("status"), DriveStatus.DRIVING),
+                        startEpochMillis = s.optLong("startEpochMillis"),
+                        endEpochMillis = s.optLong("endEpochMillis")
+                    )
+                )
+            }
+        }
+        return TruckerData(
+            setupCompleted = o.optBoolean("setupCompleted", false),
+            mode = enumOr(o.optString("mode"), AppMode.TRUCKER),
+            settings = settings,
+            trips = trips,
+            expenses = expenses,
+            driveSegments = drives,
+            activeDrive = ad
+        )
+    }
+
+    companion object {
+        fun parseStateJson(raw: String): AppStateData = ShiftRepository(null).parseState(JSONObject(raw))
+        fun serializeStateJson(state: AppStateData): String = ShiftRepository(null).serializeState(state).toString()
     }
 }

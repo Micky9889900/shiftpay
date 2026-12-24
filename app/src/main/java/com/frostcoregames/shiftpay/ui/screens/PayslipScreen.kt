@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.frostcoregames.shiftpay.R
 import com.frostcoregames.shiftpay.domain.*
+import com.frostcoregames.shiftpay.trucker.TruckerPayCalculator
 import com.frostcoregames.shiftpay.ui.theme.LocalShiftColors
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -43,7 +44,8 @@ private enum class AuditPeriod(val label: String) {
 fun PayslipScreen(
     state: AppStateData,
     breakdowns: Map<String, ShiftPayBreakdown>,
-    onSaveAudit: (PayslipAuditRecord) -> Unit
+    onSaveAudit: (PayslipAuditRecord) -> Unit,
+    includeTrucker: Boolean = false
 ) {
     val colors = LocalShiftColors.current
     val currency = Currencies.byCode(state.currencyCode)
@@ -83,8 +85,15 @@ fun PayslipScreen(
         PayCalculator.summarize(periodShifts.mapNotNull { breakdowns[it.id] })
     }
 
+    val truckerSummary = remember(state.trucker, startMs, endMs, includeTrucker) {
+        if (includeTrucker) TruckerPayCalculator.summarizePeriod(
+            state.trucker.trips, state.trucker.expenses, state.trucker.driveSegments, state.trucker.settings, startMs, endMs
+        ) else null
+    }
+    val expectedGrossCents = summary.totalPayCents + (truckerSummary?.grossCents ?: 0L)
+
     val taxPct = (taxDeductionText.replace(',', '.').toDoubleOrNull() ?: 0.0).coerceIn(0.0, 60.0)
-    val expectedAfterTaxCents = (summary.totalPayCents * (1.0 - taxPct / 100.0)).roundToLong()
+    val expectedAfterTaxCents = (expectedGrossCents * (1.0 - taxPct / 100.0)).roundToLong()
 
     Column(
         modifier = Modifier
@@ -139,7 +148,7 @@ fun PayslipScreen(
             Text(stringResource(R.string.expected_pay), color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(4.dp))
             Text(
-                text = PayCalculator.formatMoney(summary.totalPayCents, currency.symbol),
+                text = PayCalculator.formatMoney(expectedGrossCents, currency.symbol),
                 style = MaterialTheme.typography.displaySmall,
                 color = colors.textPrimary
             )
@@ -157,6 +166,11 @@ fun PayslipScreen(
             BreakdownRow("Overtime (${PayCalculator.formatHours(summary.overtimeMinutes)})", PayCalculator.formatMoney(summary.overtimePremiumCents, currency.symbol), colors.amber)
             BreakdownRow("Night Premium (${PayCalculator.formatHours(summary.nightMinutes)})", PayCalculator.formatMoney(summary.nightPremiumCents, currency.symbol), Color(0xFF818CF8))
             BreakdownRow("Weekend / Holiday", PayCalculator.formatMoney(summary.weekendHolidayPremiumCents, currency.symbol), colors.cyan)
+            truckerSummary?.let { ts ->
+                BreakdownRow(androidx.compose.ui.res.stringResource(com.frostcoregames.shiftpay.R.string.trip_pay) + " (${ts.tripCount})", PayCalculator.formatMoney(ts.tripPayCents, currency.symbol), colors.emerald)
+                BreakdownRow(androidx.compose.ui.res.stringResource(com.frostcoregames.shiftpay.R.string.detention_pay), PayCalculator.formatMoney(ts.detentionPayCents, currency.symbol), colors.amber)
+                BreakdownRow(androidx.compose.ui.res.stringResource(com.frostcoregames.shiftpay.R.string.per_diem), PayCalculator.formatMoney(ts.perDiemCents, currency.symbol), colors.cyan)
+            }
 
             if (taxPct > 0.0) {
                 Spacer(Modifier.height(8.dp))

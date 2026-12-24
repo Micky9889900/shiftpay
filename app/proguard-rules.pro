@@ -8,3 +8,7 @@
 # Keep our data classes and FileProvider
 -keep class com.frostcoregames.shiftpay.domain.** { *; }
 -keep class androidx.core.content.FileProvider { *; }
+
+# Firebase
+-keep class com.google.firebase.** { *; }
+-dontwarn com.google.firebase.**

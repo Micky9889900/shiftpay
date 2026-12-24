@@ -12,3 +12,5 @@
 *.keystore
 keystore.properties
 /releases
+# Firebase config is added locally by the owner; keep it out of git if the repo is public
+app/google-services.json

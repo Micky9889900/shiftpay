@@ -1,5 +1,6 @@
 package com.frostcoregames.shiftpay.domain
 
+import com.frostcoregames.shiftpay.trucker.TruckerData
 import java.util.UUID
 
 enum class ThemePreference {
@@ -24,7 +25,13 @@ object Currencies {
         CurrencyOption("BRL", "R$", "Brazilian Real"),
         CurrencyOption("CAD", "CA$", "Canadian Dollar"),
         CurrencyOption("AUD", "A$", "Australian Dollar"),
-        CurrencyOption("MAD", "DH ", "Moroccan Dirham")
+        CurrencyOption("MAD", "DH ", "Moroccan Dirham"),
+        CurrencyOption("SAR", "SAR ", "Saudi Riyal"),
+        CurrencyOption("AED", "AED ", "UAE Dirham"),
+        CurrencyOption("ZAR", "R ", "South African Rand"),
+        CurrencyOption("NGN", "₦", "Nigerian Naira"),
+        CurrencyOption("KES", "KSh ", "Kenyan Shilling"),
+        CurrencyOption("MXN", "MX$", "Mexican Peso")
     )
 
     fun byCode(code: String): CurrencyOption = ALL.firstOrNull { it.code == code } ?: ALL.first()
@@ -129,7 +136,11 @@ data class AppStateData(
     val shifts: List<ShiftEntry> = emptyList(),
     val payslipAudits: List<PayslipAuditRecord> = emptyList(),
     val pdfUnlockUntilEpochMillis: Long = 0L,
-    val savedShiftCountForAds: Int = 0
+    val savedShiftCountForAds: Int = 0,
+    /** v1.1 trucker edition data (defaults when loading a v1.0 save). */
+    val trucker: TruckerData = TruckerData(),
+    /** v1.1 language, age range and anonymous-data consent. */
+    val profile: UserProfile = UserProfile()
 ) {
     val activeJob: PayRule
         get() = jobs.firstOrNull { it.id == activeJobId } ?: jobs.firstOrNull() ?: PayRule(id = "default-job")

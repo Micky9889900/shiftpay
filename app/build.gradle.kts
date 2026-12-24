@@ -1,11 +1,19 @@
-import java.io.File
-import java.util.Properties
 
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+import java.io.File
+import java.util.Properties
+
+// Firebase is optional: only wire google-services when Hamza adds app/google-services.json
+val hasGoogleServices = file("google-services.json").exists()
+if (hasGoogleServices) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 
 val keystoreDir = File("/workspace/bale-opener/keystore")
 val keystorePropsFile = File(keystoreDir, "keystore.properties")
@@ -24,10 +32,12 @@ android {
         applicationId = "com.frostcoregames.shiftpay"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        buildConfigField("boolean", "FIREBASE_CONFIGURED", hasGoogleServices.toString())
 
         // Google AdMob TEST App ID. Replace with your real App ID when switching USE_TEST_ADS = false in AdConfig.kt
         manifestPlaceholders["admobAppId"] = "ca-app-pub-3940256099942544~3347511713"
@@ -109,6 +119,16 @@ dependencies {
     implementation("com.google.android.gms:play-services-ads:23.5.0")
     implementation("com.google.android.ump:user-messaging-platform:3.1.0")
 
+    // In-app language switching (per-app locales, works on minSdk 26 via AppCompat)
+    implementation("androidx.appcompat:appcompat:1.7.0")
+
+    // Firebase Analytics + Firestore (anonymous, opt-in stats). Works without google-services.json:
+    // the plugin below is only applied when the file exists, and the app checks at runtime.
+    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
+    implementation("com.google.firebase:firebase-analytics")
+    implementation("com.google.firebase:firebase-firestore")
+
     // Unit tests
+    testImplementation("org.json:json:20240303")
     testImplementation("junit:junit:4.13.2")
 }
