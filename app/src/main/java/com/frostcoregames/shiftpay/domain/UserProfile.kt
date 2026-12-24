@@ -21,7 +21,9 @@ data class UserProfile(
     /** Random anonymous ID generated on device only after consent. */
     val anonymousId: String = "",
     val lastWeeklyStatsSentWeek: String = "",
-    val profileSetupCompleted: Boolean = false
+    val profileSetupCompleted: Boolean = false,
+    /** ISO week key of the last end-of-week share prompt shown (v1.2). */
+    val lastWeeklyCardPromptWeek: String = ""
 ) {
     val isUnderAge: Boolean get() = ageRange == AgeRange.UNDER_18
 }

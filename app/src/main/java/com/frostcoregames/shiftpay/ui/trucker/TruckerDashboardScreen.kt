@@ -42,7 +42,9 @@ fun TruckerDashboardScreen(
     onEndDuty: () -> Unit,
     onAddTrip: () -> Unit,
     onAddExpense: () -> Unit,
-    onOpenHours: () -> Unit
+    onOpenHours: () -> Unit,
+    onShareWeek: () -> Unit = {},
+    onVoice: () -> Unit = {}
 ) {
     val colors = LocalShiftColors.current
     val t = state.trucker
@@ -81,6 +83,7 @@ fun TruckerDashboardScreen(
                 Text(regionLabel(s.region) + "  •  " + ruleSetLabel(s.ruleSet), color = colors.textSecondary, fontSize = 12.sp)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                VoiceMicButton(onClick = onVoice)
                 IconButton(
                     onClick = onAddExpense,
                     modifier = Modifier.size(40.dp).clip(CircleShape).background(colors.surface).border(1.dp, colors.border, CircleShape)
@@ -141,6 +144,26 @@ fun TruckerDashboardScreen(
                     if (week.advancesCents - week.expensesCents >= 0) colors.emerald else colors.coral
                 )
             }
+        }
+
+        // Share weekly card
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(colors.surface)
+                .border(1.dp, colors.emerald.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                .clickable { onShareWeek() }
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Rounded.IosShare, contentDescription = null, tint = colors.emerald)
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(stringResource(R.string.card_share_week), color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text(stringResource(R.string.card_tagline), color = colors.textSecondary, fontSize = 12.sp)
+            }
+            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = colors.textSecondary)
         }
 
         // Driving time summary

@@ -3,6 +3,7 @@ package com.frostcoregames.shiftpay
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -17,6 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -34,6 +36,14 @@ import com.frostcoregames.shiftpay.ui.screens.*
 import com.frostcoregames.shiftpay.ui.theme.LocalShiftColors
 import com.frostcoregames.shiftpay.ui.theme.ShiftPayTheme
 import com.frostcoregames.shiftpay.ui.trucker.*
+import com.frostcoregames.shiftpay.share.WeeklyCardStats
+import com.frostcoregames.shiftpay.voice.VoiceCommandParser
+import com.frostcoregames.shiftpay.voice.VoiceCommandType
+import com.frostcoregames.shiftpay.voice.VoiceLocales
+import com.frostcoregames.shiftpay.voice.VoiceSpeaker
+import com.frostcoregames.shiftpay.widget.ExternalStateChanges
+import com.frostcoregames.shiftpay.widget.TruckerWidgets
+import java.util.Locale
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
@@ -60,6 +70,23 @@ class MainActivity : AppCompatActivity() {
     private lateinit var repository: ShiftRepository
     private lateinit var consentManager: ConsentManager
     private var onboardingDoneForAppOpen: Boolean = false
+    private val voiceRequest = mutableStateOf(false)
+    private val resumeTick = mutableStateOf(0)
+    private var speaker: VoiceSpeaker? = null
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(TruckerWidgets.EXTRA_START_VOICE, false)) {
+            voiceRequest.value = true
+            intent.removeExtra(TruckerWidgets.EXTRA_START_VOICE)
+        }
+    }
+
+    override fun onDestroy() {
+        speaker?.shutdown()
+        super.onDestroy()
+    }
 
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -82,6 +109,11 @@ class MainActivity : AppCompatActivity() {
         val initialData = repository.load()
         onboardingDoneForAppOpen = initialData.onboardingCompleted
         if (initialData.profile.languageTag.isNotBlank()) AppLanguages.apply(initialData.profile.languageTag)
+        if (intent?.getBooleanExtra(TruckerWidgets.EXTRA_START_VOICE, false) == true) {
+            voiceRequest.value = true
+            intent.removeExtra(TruckerWidgets.EXTRA_START_VOICE)
+        }
+        speaker = VoiceSpeaker(applicationContext)
 
         // Gather EU/GDPR UMP consent before initializing AdMob
         consentManager.gatherConsent(this) { canRequestAds ->
@@ -100,6 +132,20 @@ class MainActivity : AppCompatActivity() {
                 state = next
                 onboardingDoneForAppOpen = next.onboardingCompleted
                 repository.save(next)
+                TruckerWidgets.updateAll(applicationContext)
+            }
+
+            // Data changed from the home-screen widget while the app is alive: reload it
+            val externalVersion by ExternalStateChanges.version.collectAsState()
+            LaunchedEffect(externalVersion) {
+                if (externalVersion > 0) state = repository.load()
+            }
+            val resumeCount by resumeTick
+            LaunchedEffect(resumeCount) {
+                if (resumeCount > 0) {
+                    val disk = repository.load()
+                    if (disk != state) state = disk
+                }
             }
 
             // Anonymous weekly stats (only with consent), once per app start
@@ -170,7 +216,9 @@ class MainActivity : AppCompatActivity() {
                             consentManager.showPrivacyOptionsForm(this@MainActivity) {
                                 privacyRequired = consentManager.isPrivacyOptionsRequired
                             }
-                        }
+                        },
+                        voiceRequest = voiceRequest,
+                        speaker = speaker
                     )
                 } else {
                     MainAppShell(
@@ -192,6 +240,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        resumeTick.value = resumeTick.value + 1
+        TruckerWidgets.updateAll(applicationContext)
         AdManager.maybeShowAppOpen(this, onboardingDoneForAppOpen)
     }
 }
@@ -221,7 +271,9 @@ private fun TruckerAppShell(
     state: AppStateData,
     privacyRequired: Boolean,
     onUpdateState: ((AppStateData) -> AppStateData) -> Unit,
-    onOpenPrivacy: () -> Unit
+    onOpenPrivacy: () -> Unit,
+    voiceRequest: MutableState<Boolean>,
+    speaker: VoiceSpeaker?
 ) {
     val colors = LocalShiftColors.current
     val context = LocalContext.current
@@ -229,7 +281,33 @@ private fun TruckerAppShell(
     val snackbarHostState = remember { SnackbarHostState() }
     val zone = ZoneId.systemDefault()
 
+    var showShareCard by remember { mutableStateOf(false) }
+    var sharePreviousWeek by remember { mutableStateOf(false) }
+    var showWeekPrompt by remember { mutableStateOf(false) }
+    var showVoice by remember { mutableStateOf(false) }
+    val voiceRequested by voiceRequest
+    LaunchedEffect(voiceRequested) {
+        if (voiceRequested) {
+            showVoice = true
+            voiceRequest.value = false
+        }
+    }
+
     var tab by remember { mutableStateOf(TruckerTab.DRIVE) }
+    LaunchedEffect(showVoice) { if (showVoice) tab = TruckerTab.DRIVE }
+
+    // End-of-week share prompt: once per finished week, only if that week had activity
+    val previousMonday = remember { WeeklyCardStats.mondayOf(LocalDate.now(zone)).minusWeeks(1) }
+    val previousWeekData = remember(state.trucker.trips, state.trucker.driveSegments, previousMonday) {
+        WeeklyCardStats.forWeek(state, previousMonday)
+    }
+    LaunchedEffect(Unit) {
+        val key = previousWeekData.weekKey
+        if (previousWeekData.hasActivity && state.profile.lastWeeklyCardPromptWeek != key) {
+            showWeekPrompt = true
+            onUpdateState { it.copy(profile = it.profile.copy(lastWeeklyCardPromptWeek = key)) }
+        }
+    }
     var showTripEditor by remember { mutableStateOf(false) }
     var editingTrip by remember { mutableStateOf<TripEntry?>(null) }
     var showExpenseEditor by remember { mutableStateOf(false) }
@@ -292,7 +370,9 @@ private fun TruckerAppShell(
                     },
                     onAddTrip = { editingTrip = null; showTripEditor = true },
                     onAddExpense = { showExpenseEditor = true },
-                    onOpenHours = { tab = TruckerTab.HOURS }
+                    onOpenHours = { tab = TruckerTab.HOURS },
+                    onShareWeek = { sharePreviousWeek = false; showShareCard = true },
+                    onVoice = { showVoice = true }
                 )
 
                 TruckerTab.TRIPS -> TripsScreen(
@@ -408,6 +488,59 @@ private fun TruckerAppShell(
                 )
             }
         }
+    }
+
+    if (showShareCard) {
+        val monday = if (sharePreviousWeek) previousMonday else WeeklyCardStats.mondayOf(LocalDate.now(zone))
+        val data = remember(state, monday) { WeeklyCardStats.forWeek(state, monday) }
+        WeeklyCardDialog(
+            state = state,
+            data = data,
+            heading = stringResource(if (sharePreviousWeek) R.string.week_prompt_title else R.string.card_preview_title),
+            onDismiss = { showShareCard = false }
+        )
+    }
+
+    if (showWeekPrompt && !showShareCard) {
+        val currency = Currencies.byCode(state.currencyCode)
+        AlertDialog(
+            onDismissRequest = { showWeekPrompt = false },
+            containerColor = colors.surface,
+            title = { Text(stringResource(R.string.week_prompt_title), color = colors.textPrimary) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.week_prompt_body,
+                        TruckerPayCalculator.formatDistance(previousWeekData.distanceKm, state.trucker.settings.distanceUnit),
+                        PayCalculator.formatMoney(previousWeekData.grossCents, currency.symbol)
+                    ),
+                    color = colors.textSecondary
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showWeekPrompt = false; sharePreviousWeek = true; showShareCard = true }) {
+                    Text(stringResource(R.string.card_share), color = colors.emerald, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showWeekPrompt = false }) {
+                    Text(stringResource(R.string.week_prompt_later), color = colors.textSecondary)
+                }
+            }
+        )
+    }
+
+    if (showVoice) {
+        val lang = AppLanguages.currentLanguage(state.profile.languageTag)
+        VoiceCommandSheet(
+            languageTag = lang,
+            onHeard = { hypotheses ->
+                val reply = handleVoiceCommand(context, state, hypotheses, onUpdateState)
+                speaker?.speak(reply, VoiceLocales.forLanguage(lang))
+                reply
+            },
+            onDismiss = { showVoice = false }
+        )
     }
 
     if (showTripEditor) {
@@ -645,5 +778,72 @@ private fun MainAppShell(
                 if (isNew) AdManager.maybeShowInterstitial(activity, nextCount)
             }
         )
+    }
+}
+
+/** Runs a spoken command against the latest saved state and returns the confirmation to show and speak. */
+internal fun handleVoiceCommand(
+    context: android.content.Context,
+    uiState: AppStateData,
+    hypotheses: List<String>,
+    onUpdateState: ((AppStateData) -> AppStateData) -> Unit
+): String {
+    val repo = ShiftRepository(context.applicationContext)
+    // Use the freshest copy (the widget may have changed it)
+    val disk = repo.load()
+    val state = if (disk.onboardingCompleted) disk else uiState
+    val cmd = VoiceCommandParser.parseBest(hypotheses)
+    val now = System.currentTimeMillis()
+    val zone = ZoneId.systemDefault()
+    val t = state.trucker
+    val active = t.activeDrive?.status
+    val currency = Currencies.byCode(state.currencyCode)
+
+    fun setStatus(st: DriveStatus?) {
+        onUpdateState { base -> base.copy(trucker = transitionDrive(base.trucker, st, now)) }
+        if (st == null) BreakReminderScheduler.cancel(context) else BreakReminderScheduler.reschedule(context)
+    }
+
+    return when (cmd.type) {
+        VoiceCommandType.START_DRIVING -> when (active) {
+            DriveStatus.DRIVING -> context.getString(R.string.voice_already_driving)
+            else -> { setStatus(DriveStatus.DRIVING); context.getString(R.string.voice_started_driving) }
+        }
+        VoiceCommandType.START_BREAK -> { setStatus(DriveStatus.BREAK); context.getString(R.string.voice_started_break) }
+        VoiceCommandType.END_BREAK -> { setStatus(DriveStatus.DRIVING); context.getString(R.string.voice_ended_break) }
+        VoiceCommandType.START_REST -> { setStatus(DriveStatus.REST); context.getString(R.string.voice_started_rest) }
+        VoiceCommandType.END_REST -> { setStatus(DriveStatus.DRIVING); context.getString(R.string.voice_ended_rest) }
+        VoiceCommandType.END_TRIP -> if (active == null) context.getString(R.string.voice_not_on_duty) else {
+            setStatus(null); context.getString(R.string.voice_ended_trip)
+        }
+        VoiceCommandType.ADD_FUEL -> {
+            val amount = cmd.amount
+            if (amount == null || amount <= 0.0) context.getString(R.string.voice_fuel_need_amount) else {
+                val cents = Math.round(amount * 100.0)
+                onUpdateState { base ->
+                    base.copy(trucker = base.trucker.copy(expenses = base.trucker.expenses + ExpenseEntry(epochMillis = now, category = ExpenseCategory.FUEL, amountCents = cents)))
+                }
+                context.getString(R.string.voice_fuel_added, PayCalculator.formatMoney(cents, currency.symbol))
+            }
+        }
+        VoiceCommandType.TIME_LEFT -> {
+            val d = DrivingHoursCalculator.status(t.driveSegments, t.activeDrive, now, t.settings.ruleSet, zone, t.settings)
+            when {
+                t.settings.ruleSet == HoursRuleSet.NONE -> context.getString(R.string.voice_time_left_no_rules, DrivingHoursCalculator.formatHm(d.dailyDrivingMinutes))
+                d.breakRequiredMinutes > 0 && d.breakDue -> context.getString(R.string.voice_time_left, DrivingHoursCalculator.formatHm(d.remainingDailyMinutes), "0m") + " " + context.getString(R.string.voice_break_due)
+                d.breakRequiredMinutes > 0 -> context.getString(R.string.voice_time_left, DrivingHoursCalculator.formatHm(d.remainingDailyMinutes), DrivingHoursCalculator.formatHm(d.minutesUntilBreak))
+                else -> context.getString(R.string.voice_time_left_no_rules, DrivingHoursCalculator.formatHm(d.remainingDailyMinutes))
+            }
+        }
+        VoiceCommandType.WEEK_TOTAL -> {
+            val data = WeeklyCardStats.forWeek(state, WeeklyCardStats.mondayOf(LocalDate.now(zone)), now, zone)
+            context.getString(
+                R.string.voice_week_total,
+                PayCalculator.formatMoney(data.grossCents, currency.symbol),
+                TruckerPayCalculator.formatDistance(data.distanceKm, t.settings.distanceUnit),
+                data.tripCount
+            )
+        }
+        VoiceCommandType.UNKNOWN -> context.getString(R.string.voice_unknown)
     }
 }

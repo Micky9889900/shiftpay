@@ -11,7 +11,9 @@ import java.util.UUID
 class ShiftRepository(context: Context?) {
     private val dataFile = File(context?.filesDir ?: File("."), "shiftpay_state_v1.json")
 
-    fun load(): AppStateData {
+    fun load(): AppStateData = synchronized(LOCK) { loadLocked() }
+
+    private fun loadLocked(): AppStateData {
         if (!dataFile.exists()) return AppStateData()
         return try {
             val raw = dataFile.readText(Charsets.UTF_8)
@@ -26,7 +28,9 @@ class ShiftRepository(context: Context?) {
         }
     }
 
-    fun save(state: AppStateData) {
+    fun save(state: AppStateData) = synchronized(LOCK) { saveLocked(state) }
+
+    private fun saveLocked(state: AppStateData) {
         try {
             val json = serializeState(state).toString()
             val tmp = File(dataFile.parentFile, "shiftpay_state_v1.tmp")
@@ -59,6 +63,7 @@ class ShiftRepository(context: Context?) {
             put("anonymousId", p.anonymousId)
             put("lastWeeklyStatsSentWeek", p.lastWeeklyStatsSentWeek)
             put("profileSetupCompleted", p.profileSetupCompleted)
+            put("lastWeeklyCardPromptWeek", p.lastWeeklyCardPromptWeek)
         })
 
         put("jobs", JSONArray().apply {
@@ -237,7 +242,8 @@ class ShiftRepository(context: Context?) {
             dataConsent = enumOr(o.optString("dataConsent"), DataConsent.NOT_ASKED),
             anonymousId = o.optString("anonymousId", ""),
             lastWeeklyStatsSentWeek = o.optString("lastWeeklyStatsSentWeek", ""),
-            profileSetupCompleted = o.optBoolean("profileSetupCompleted", false)
+            profileSetupCompleted = o.optBoolean("profileSetupCompleted", false),
+            lastWeeklyCardPromptWeek = o.optString("lastWeeklyCardPromptWeek", "")
         )
     }
 
@@ -431,6 +437,8 @@ class ShiftRepository(context: Context?) {
     }
 
     companion object {
+        /** Serializes file access between the UI and widget/voice actions. */
+        val LOCK = Any()
         fun parseStateJson(raw: String): AppStateData = ShiftRepository(null).parseState(JSONObject(raw))
         fun serializeStateJson(state: AppStateData): String = ShiftRepository(null).serializeState(state).toString()
     }

@@ -51,6 +51,12 @@ Where required (for example in the EEA, UK or Switzerland), Google's consent mes
 - How Google uses information from apps that use its services: https://policies.google.com/technologies/partner-sites
 - Google Privacy Policy: https://policies.google.com/privacy
 
+## 6a. VOICE COMMANDS (version 1.2)
+If you tap the microphone button, the app asks for microphone permission and uses your phone's speech recognition service (usually Google) to turn what you say into text. The app only uses the recognised text to run the command and does not store or send audio recordings itself. The speech recognition service may process audio under its provider's own privacy policy. Spoken answers use the phone's text-to-speech engine. You can deny or revoke microphone access in Android Settings; every feature still works with the buttons.
+
+## 6b. SHARE CARDS AND HOME-SCREEN WIDGET (version 1.2)
+Weekly share cards are images created on your device from your own data and are shared only when you choose an app in the share menu. The home-screen widget reads your saved data on the device only.
+
 ## 6. Notifications
 If you enable break reminders, the app schedules local notifications. Notifications are created on your device; no data is sent to schedule them.
 
