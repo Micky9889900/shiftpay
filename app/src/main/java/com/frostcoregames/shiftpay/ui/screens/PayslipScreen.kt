@@ -152,8 +152,22 @@ fun PayslipScreen(
                 style = MaterialTheme.typography.displaySmall,
                 color = colors.textPrimary
             )
+            val truckerOnly = truckerSummary != null && summary.shiftCount == 0
+            val subtitleText = when {
+                truckerOnly -> {
+                    val ts = truckerSummary!!
+                    val unit = state.trucker.settings.distanceUnit
+                    val distStr = String.format("%,.0f %s", unit.fromKm(ts.distanceKm), unit.label)
+                    val base = "${ts.tripCount} trips  •  $distStr"
+                    if (ts.drivingMinutes > 0) "$base  •  ${PayCalculator.formatHours(ts.drivingMinutes)} driven" else base
+                }
+                truckerSummary != null && truckerSummary.tripCount > 0 ->
+                    "${truckerSummary.tripCount} trips  •  ${summary.shiftCount} shifts  •  ${PayCalculator.formatHours(summary.totalWorkedMinutes + truckerSummary.drivingMinutes)} logged"
+                else ->
+                    "${summary.shiftCount} shifts  •  ${PayCalculator.formatHours(summary.totalWorkedMinutes)} worked"
+            }
             Text(
-                text = "${summary.shiftCount} shifts  •  ${PayCalculator.formatHours(summary.totalWorkedMinutes)} worked",
+                text = subtitleText,
                 color = colors.textSecondary,
                 fontSize = 12.sp
             )
@@ -162,10 +176,12 @@ fun PayslipScreen(
             HorizontalDivider(color = colors.border)
             Spacer(Modifier.height(12.dp))
 
-            BreakdownRow("Base Pay", PayCalculator.formatMoney(summary.basePayCents, currency.symbol), colors.textPrimary)
-            BreakdownRow("Overtime (${PayCalculator.formatHours(summary.overtimeMinutes)})", PayCalculator.formatMoney(summary.overtimePremiumCents, currency.symbol), colors.amber)
-            BreakdownRow("Night Premium (${PayCalculator.formatHours(summary.nightMinutes)})", PayCalculator.formatMoney(summary.nightPremiumCents, currency.symbol), Color(0xFF818CF8))
-            BreakdownRow("Weekend / Holiday", PayCalculator.formatMoney(summary.weekendHolidayPremiumCents, currency.symbol), colors.cyan)
+            if (!truckerOnly) {
+                BreakdownRow("Base Pay", PayCalculator.formatMoney(summary.basePayCents, currency.symbol), colors.textPrimary)
+                BreakdownRow("Overtime (${PayCalculator.formatHours(summary.overtimeMinutes)})", PayCalculator.formatMoney(summary.overtimePremiumCents, currency.symbol), colors.amber)
+                BreakdownRow("Night Premium (${PayCalculator.formatHours(summary.nightMinutes)})", PayCalculator.formatMoney(summary.nightPremiumCents, currency.symbol), Color(0xFF818CF8))
+                BreakdownRow("Weekend / Holiday", PayCalculator.formatMoney(summary.weekendHolidayPremiumCents, currency.symbol), colors.cyan)
+            }
             truckerSummary?.let { ts ->
                 BreakdownRow(androidx.compose.ui.res.stringResource(com.frostcoregames.shiftpay.R.string.trip_pay) + " (${ts.tripCount})", PayCalculator.formatMoney(ts.tripPayCents, currency.symbol), colors.emerald)
                 BreakdownRow(androidx.compose.ui.res.stringResource(com.frostcoregames.shiftpay.R.string.detention_pay), PayCalculator.formatMoney(ts.detentionPayCents, currency.symbol), colors.amber)
@@ -251,16 +267,24 @@ fun PayslipScreen(
                     colors.emerald,
                     Icons.Rounded.CheckCircle,
                     stringResource(R.string.exact_match),
-                    "Your payslip matches your logged shifts within 0.50."
+                    if (truckerSummary != null && summary.shiftCount == 0)
+                        "Your settlement matches your logged trips within 0.50."
+                    else
+                        "Your payslip matches your logged shifts within 0.50."
                 )
                 diff < 0L -> {
-                    val missingHrs = if (state.activeJob.baseHourlyRate > 0) (abs(diff) / 100.0) / state.activeJob.baseHourlyRate else 0.0
+                    val detailText = if (truckerSummary != null && summary.shiftCount == 0) {
+                        "Check your logged trips, detention, and daily allowances against your settlement sheet."
+                    } else {
+                        val missingHrs = if (state.activeJob.baseHourlyRate > 0) (abs(diff) / 100.0) / state.activeJob.baseHourlyRate else 0.0
+                        "Roughly ${String.format("%.1f", missingHrs)} hrs of base pay missing. Export your CSV/PDF from History to double-check with HR."
+                    }
                     FiveTuple(
                         colors.coralSoft.copy(alpha = 0.55f),
                         colors.coral,
                         Icons.Rounded.Warning,
                         stringResource(R.string.underpaid_by, PayCalculator.formatMoney(abs(diff), currency.symbol)),
-                        "Roughly ${String.format("%.1f", missingHrs)} hrs of base pay missing. Export your CSV/PDF from History to double-check with HR."
+                        detailText
                     )
                 }
                 else -> FiveTuple(
