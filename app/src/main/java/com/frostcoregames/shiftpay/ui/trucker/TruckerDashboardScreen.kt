@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -29,6 +30,7 @@ import com.frostcoregames.shiftpay.trucker.*
 import com.frostcoregames.shiftpay.ui.components.GoalProgressRing
 import com.frostcoregames.shiftpay.ui.components.SlideToClockPill
 import com.frostcoregames.shiftpay.ui.theme.LocalShiftColors
+import com.frostcoregames.shiftpay.share.WeeklyCardStats
 import kotlinx.coroutines.delay
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -44,7 +46,9 @@ fun TruckerDashboardScreen(
     onAddExpense: () -> Unit,
     onOpenHours: () -> Unit,
     onShareWeek: () -> Unit = {},
-    onVoice: () -> Unit = {}
+    onVoice: () -> Unit = {},
+    onOpenPayslip: () -> Unit = {},
+    onOpenSettings: () -> Unit = {}
 ) {
     val colors = LocalShiftColors.current
     val t = state.trucker
@@ -77,29 +81,127 @@ fun TruckerDashboardScreen(
             .padding(horizontal = 18.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Column {
-                Text(stringResource(R.string.app_name), color = colors.textPrimary, style = MaterialTheme.typography.titleLarge)
-                Text(regionLabel(s.region) + "  •  " + ruleSetLabel(s.ruleSet), color = colors.textSecondary, fontSize = 12.sp)
-                val av = s.activeVehicle()
-                if (av != null) {
+        BrandTopBar(onProfile = onOpenSettings, onVoice = onVoice)
+
+        BrandHero()
+
+        // This week's earnings (replaces the mockup's balance card: the app never holds money)
+        val onDuty = t.activeDrive != null
+        GlowCard(modifier = Modifier.fillMaxWidth(), glow = BrandColors.Electric, borderAlpha = 0.9f, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(50.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(BrandColors.Neon.copy(alpha = 0.10f))
+                        .border(1.dp, BrandColors.Neon.copy(alpha = 0.45f), RoundedCornerShape(14.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.Payments, contentDescription = null, tint = BrandColors.Neon, modifier = Modifier.size(28.dp))
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.week_earnings_title), color = BrandColors.TextSecondary, fontSize = 12.sp, maxLines = 1)
                     Text(
-                        (if (av.name.isNotBlank()) av.name + " · " else "") + truckTypeLabel(av.type),
-                        color = colors.emerald, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
+                        PayCalculator.formatMoney(week.grossCents, currency.symbol),
+                        color = BrandColors.TextPrimary, fontWeight = FontWeight.Black, fontSize = 28.sp, maxLines = 1
+                    )
+                    Text(
+                        stringResource(R.string.net_profit) + ": " + PayCalculator.formatMoney(week.netCents, currency.symbol),
+                        color = if (week.netCents >= 0) BrandColors.Neon else BrandColors.Danger,
+                        fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(
+                            if (onDuty) Brush.horizontalGradient(listOf(Color(0xFFFF7A59), Color(0xFFE23B4E)))
+                            else Brush.horizontalGradient(listOf(Color(0xFF8CFF5A), BrandColors.Neon, Color(0xFF2EDB4A)))
+                        )
+                        .clickable {
+                            if (onDuty) onEndDuty() else onDriveStatus(DriveStatus.DRIVING)
+                        }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        if (onDuty) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        tint = if (onDuty) Color.White else Color(0xFF04140A),
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        stringResource(if (onDuty) R.string.stop_shift else R.string.start_shift),
+                        color = if (onDuty) Color.White else Color(0xFF04140A),
+                        fontWeight = FontWeight.Black, fontSize = 14.sp, maxLines = 1
                     )
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                VoiceMicButton(onClick = onVoice)
+        }
+
+        // Quick actions: real features only
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            QuickActionTile(Icons.Rounded.AddCircle, stringResource(R.string.add_trip), onAddTrip, Modifier.weight(1f))
+            QuickActionTile(Icons.Rounded.Timelapse, stringResource(R.string.driving_time), onOpenHours, Modifier.weight(1f))
+            QuickActionTile(Icons.Rounded.FactCheck, stringResource(R.string.payslip_check), onOpenPayslip, Modifier.weight(1f))
+            QuickActionTile(Icons.Rounded.IosShare, stringResource(R.string.share_card_short), onShareWeek, Modifier.weight(1f))
+        }
+
+        var range by rememberSaveable { mutableStateOf(EarningsRange.D7) }
+        val periodStats = remember(t, range, today, nowMs / 60000) {
+            EarningsPeriods.stats(t, range, today, zone, nowMs)
+        }
+        EarningsChartCard(
+            stats = periodStats,
+            range = range,
+            onRange = { range = it },
+            money = { PayCalculator.formatMoney(it, currency.symbol) }
+        )
+
+        // Goal ring, streak and truck type
+        GlowCard(modifier = Modifier.fillMaxWidth(), borderAlpha = 0.5f) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                val progress = if (state.weeklyGoalCents > 0) week.grossCents.toFloat() / state.weeklyGoalCents.toFloat() else 0f
+                GoalProgressRing(progress = progress, sizeDp = 84)
+                Spacer(Modifier.width(16.dp))
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        stringResource(R.string.weekly_goal) + ": " + PayCalculator.formatMoney(state.weeklyGoalCents, currency.symbol),
+                        color = BrandColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp
+                    )
+                    val streak = WeeklyCardStats.streakDays(state, today, zone)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.LocalFireDepartment, contentDescription = null, tint = Color(0xFFFFA726), modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.streak_days, streak), color = BrandColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    val av = s.activeVehicle()
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.LocalShipping, contentDescription = null, tint = BrandColors.ElectricBright, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            if (av != null) (if (av.name.isNotBlank()) av.name + " · " else "") + truckTypeLabel(av.type)
+                            else regionLabel(s.region),
+                            color = BrandColors.ElectricBright, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2
+                        )
+                    }
+                    Text(regionLabel(s.region) + "  •  " + ruleSetLabel(s.ruleSet), color = BrandColors.TextSecondary, fontSize = 11.sp, maxLines = 1)
+                }
                 IconButton(
                     onClick = onAddExpense,
-                    modifier = Modifier.size(40.dp).clip(CircleShape).background(colors.surface).border(1.dp, colors.border, CircleShape)
-                ) { Icon(Icons.Rounded.LocalGasStation, contentDescription = stringResource(R.string.add_expense), tint = colors.textPrimary) }
-                IconButton(
-                    onClick = onAddTrip,
-                    modifier = Modifier.size(40.dp).clip(CircleShape).background(colors.surface).border(1.dp, colors.border, CircleShape)
-                ) { Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.add_trip), tint = colors.textPrimary) }
+                    modifier = Modifier.size(40.dp).clip(CircleShape).background(BrandColors.Electric.copy(alpha = 0.14f)).border(1.dp, BrandColors.Electric.copy(alpha = 0.6f), CircleShape)
+                ) { Icon(Icons.Rounded.LocalGasStation, contentDescription = stringResource(R.string.add_expense), tint = BrandColors.TextPrimary) }
             }
+        }
+
+        // Useful stats for the selected period (replaces the mockup's marketing row)
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BrandStatTile(Icons.Rounded.Route, periodStats.tripCount.toString(), stringResource(R.string.trips_label), Modifier.weight(1f))
+            BrandStatTile(Icons.Rounded.Straighten, TruckerPayCalculator.formatDistance(periodStats.distanceKm, unit), stringResource(R.string.weekly_distance), Modifier.weight(1f))
+            BrandStatTile(Icons.Rounded.Schedule, DrivingHoursCalculator.formatHm(periodStats.drivingMinutes), stringResource(R.string.driving_time), Modifier.weight(1f))
         }
 
         DriveHeroCard(

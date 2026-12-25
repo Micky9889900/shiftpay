@@ -3,6 +3,8 @@ package com.frostcoregames.shiftpay.share
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Rect
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -13,6 +15,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import androidx.core.content.FileProvider
+import com.frostcoregames.shiftpay.R
 import com.frostcoregames.shiftpay.trucker.DistanceUnit
 import com.frostcoregames.shiftpay.trucker.TruckerPayCalculator
 import java.io.File
@@ -45,15 +48,16 @@ data class CardLabels(
 
 object WeeklyCardRenderer {
 
-    private const val BG_TOP = 0xFF0B1120.toInt()
-    private const val BG_BOTTOM = 0xFF060910.toInt()
-    private const val EMERALD = 0xFF10B981.toInt()
-    private const val CYAN = 0xFF22D3EE.toInt()
+    // v1.4 rebrand: navy background, neon green and electric blue
+    private const val BG_TOP = 0xFF04163A.toInt()
+    private const val BG_BOTTOM = 0xFF010713.toInt()
+    private const val EMERALD = 0xFF5CFF3A.toInt()
+    private const val CYAN = 0xFF4DB2FF.toInt()
     private const val AMBER = 0xFFF59E0B.toInt()
     private const val TEXT = 0xFFF8FAFC.toInt()
     private const val MUTED = 0xFF94A3B8.toInt()
-    private const val TILE = 0xFF121A2B.toInt()
-    private const val BORDER = 0xFF23304A.toInt()
+    private const val TILE = 0xFF071A3C.toInt()
+    private const val BORDER = 0xFF1E4C8F.toInt()
 
     private val bold: Typeface = Typeface.create("sans-serif", Typeface.BOLD)
     private val black: Typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
@@ -66,7 +70,9 @@ object WeeklyCardRenderer {
         hideAmount: Boolean,
         currencySymbol: String,
         unit: DistanceUnit,
-        locale: Locale = Locale.getDefault()
+        locale: Locale = Locale.getDefault(),
+        /** v1.4 brand logo (from res). When null the old drawn mark is used. */
+        logo: Bitmap? = null
     ): Bitmap {
         val w = format.width
         val h = format.height
@@ -77,9 +83,9 @@ object WeeklyCardRenderer {
         // Background with subtle glows
         p.shader = LinearGradient(0f, 0f, w.toFloat(), h.toFloat(), BG_TOP, BG_BOTTOM, Shader.TileMode.CLAMP)
         c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
-        p.shader = RadialGradient(w * 0.85f, h * 0.08f, w * 0.7f, 0x3310B981, 0x0010B981, Shader.TileMode.CLAMP)
+        p.shader = RadialGradient(w * 0.85f, h * 0.08f, w * 0.7f, 0x335CFF3A, 0x005CFF3A, Shader.TileMode.CLAMP)
         c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
-        p.shader = RadialGradient(w * 0.1f, h * 0.95f, w * 0.6f, 0x2222D3EE, 0x0022D3EE, Shader.TileMode.CLAMP)
+        p.shader = RadialGradient(w * 0.1f, h * 0.95f, w * 0.6f, 0x331E8CFF, 0x001E8CFF, Shader.TileMode.CLAMP)
         c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
         p.shader = null
 
@@ -102,14 +108,22 @@ object WeeklyCardRenderer {
 
         // Header: brand
         var y = if (story) 230f else 110f
-        drawBrandMark(c, margin, y - 44f, 64f)
-        p.typeface = bold
-        p.textSize = 44f
-        p.color = TEXT
-        c.drawText("ShiftPay", margin + 86f, y + 6f, p)
-        val brandW = p.measureText("ShiftPay")
-        p.color = EMERALD
-        c.drawText(" Trucker", margin + 86f + brandW, y + 6f, p)
+        if (logo != null) {
+            val lh = if (story) 190f else 150f
+            val lw = lh * logo.width / logo.height
+            p.isFilterBitmap = true
+            p.alpha = 255
+            c.drawBitmap(logo, null, RectF(margin, y - lh / 2f - 16f, margin + lw, y + lh / 2f - 16f), p)
+        } else {
+            drawBrandMark(c, margin, y - 44f, 64f)
+            p.typeface = bold
+            p.textSize = 44f
+            p.color = TEXT
+            c.drawText("ShiftPay", margin + 86f, y + 6f, p)
+            val brandW = p.measureText("ShiftPay")
+            p.color = EMERALD
+            c.drawText(" Trucker", margin + 86f + brandW, y + 6f, p)
+        }
 
         // Region pill (top right)
         p.typeface = medium
@@ -199,7 +213,7 @@ object WeeklyCardRenderer {
         y += if (story) 110f else 64f
         val gap = 28f
         val tileW = (w - 2 * margin - gap) / 2f
-        val tileH = if (story) 210f else 160f
+        val tileH = if (story) 210f else 118f
         val tiles = listOf(
             Triple(formatHm(data.drivingMinutes), labels.hours, CYAN),
             Triple(data.tripCount.toString(), labels.trips, AMBER),
@@ -233,25 +247,37 @@ object WeeklyCardRenderer {
         }
 
         // Footer branding
-        val footerY = h - if (story) 170f else 70f
+        val footerY = h - if (story) 170f else 44f
         p.color = BORDER
         c.drawRect(margin, footerY - 60f, w - margin, footerY - 58f, p)
-        drawBrandMark(c, margin, footerY - 34f, 48f)
+        if (logo != null) {
+            val lh = if (story) 76f else 52f
+            val lw = lh * logo.width / logo.height
+            c.drawBitmap(logo, null, RectF(margin, footerY - 40f - lh / 2f + 10f, margin + lw, footerY - 40f + lh / 2f + 10f), p)
+        } else drawBrandMark(c, margin, footerY - 34f, 48f)
         p.typeface = bold
         p.textSize = 34f
         p.color = TEXT
-        c.drawText("ShiftPay Trucker", margin + 66f, footerY, p)
+        val footerTextX = margin + if (logo != null) (if (story) 76f else 52f) * logo.width / logo.height + 18f else 66f
+        c.drawText("ShiftPay Trucker", footerTextX, footerY, p)
         p.typeface = medium
         p.textSize = 28f
         p.color = MUTED
         val tagW = p.measureText(labels.brandTagline)
-        if (story) c.drawText(labels.brandTagline, margin + 66f, footerY + 40f, p)
+        if (story) c.drawText(labels.brandTagline, footerTextX, footerY + 40f, p)
         p.textSize = 28f
         p.color = MUTED
         val linkW = p.measureText(labels.playLink)
         c.drawText(labels.playLink, w - margin - linkW, footerY + if (story) 6f else 0f, p)
         if (!story && tagW > 0) { /* tagline omitted on square to keep the footer clean */ }
         return bmp
+    }
+
+    /** Loads the v1.4 brand logo for the share card. */
+    fun loadLogo(context: Context): Bitmap? = try {
+        BitmapFactory.decodeResource(context.resources, R.drawable.brand_logo_solid)
+    } catch (e: Exception) {
+        null
     }
 
     private fun drawBrandMark(c: Canvas, x: Float, y: Float, size: Float) {

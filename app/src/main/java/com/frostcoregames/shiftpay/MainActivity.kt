@@ -36,6 +36,7 @@ import com.frostcoregames.shiftpay.ui.screens.*
 import com.frostcoregames.shiftpay.ui.theme.LocalShiftColors
 import com.frostcoregames.shiftpay.ui.theme.ShiftPayTheme
 import com.frostcoregames.shiftpay.ui.trucker.*
+import androidx.activity.compose.BackHandler
 import com.frostcoregames.shiftpay.share.WeeklyCardStats
 import com.frostcoregames.shiftpay.voice.VoiceCommandParser
 import com.frostcoregames.shiftpay.voice.VoiceCommandType
@@ -57,12 +58,12 @@ private enum class MainTab(val labelRes: Int, val icon: ImageVector) {
     RULES(R.string.tab_rules, Icons.Rounded.Tune)
 }
 
+/** v1.4 bottom navigation: Home, Trips, Pay, Settings. Driving Hours opens from the home screen. */
 private enum class TruckerTab(val labelRes: Int, val icon: ImageVector) {
-    DRIVE(R.string.tab_drive, Icons.Rounded.LocalShipping),
-    TRIPS(R.string.tab_trips, Icons.Rounded.Route),
-    HOURS(R.string.tab_hours, Icons.Rounded.Timelapse),
-    PAYSLIP(R.string.tab_payslip, Icons.Rounded.ReceiptLong),
-    RULES(R.string.tab_rules, Icons.Rounded.Tune)
+    DRIVE(R.string.nav_home, Icons.Rounded.Home),
+    TRIPS(R.string.tab_trips, Icons.Rounded.LocalShipping),
+    PAYSLIP(R.string.nav_pay, Icons.Rounded.Payments),
+    RULES(R.string.nav_settings, Icons.Rounded.Settings)
 }
 
 class MainActivity : AppCompatActivity() {
@@ -297,7 +298,9 @@ private fun TruckerAppShell(
     }
 
     var tab by remember { mutableStateOf(TruckerTab.DRIVE) }
-    LaunchedEffect(showVoice) { if (showVoice) tab = TruckerTab.DRIVE }
+    var showHours by remember { mutableStateOf(false) }
+    LaunchedEffect(showVoice) { if (showVoice) { tab = TruckerTab.DRIVE; showHours = false } }
+    BackHandler(enabled = showHours) { showHours = false }
 
     // End-of-week share prompt: once per finished week, only if that week had activity
     val previousMonday = remember { WeeklyCardStats.mondayOf(LocalDate.now(zone)).minusWeeks(1) }
@@ -327,38 +330,43 @@ private fun TruckerAppShell(
     }
 
     Scaffold(
-        containerColor = colors.background,
+        containerColor = BrandColors.Navy,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
             Column(modifier = Modifier.background(colors.surface)) {
                 // Same policy-safe banner placement as v1.0: above the navigation bar on the main list screens
-                if (tab == TruckerTab.DRIVE || tab == TruckerTab.TRIPS) {
+                if (!showHours && (tab == TruckerTab.DRIVE || tab == TruckerTab.TRIPS)) {
                     HorizontalDivider(color = colors.border, thickness = 0.8.dp)
                     AdaptiveBannerAd()
                 }
                 HorizontalDivider(color = colors.border, thickness = 0.8.dp)
-                NavigationBar(containerColor = colors.surface, tonalElevation = 0.dp) {
-                    TruckerTab.values().forEach { t ->
-                        NavigationBarItem(
-                            selected = t == tab,
-                            onClick = { tab = t },
-                            icon = { Icon(t.icon, contentDescription = stringResource(t.labelRes)) },
-                            label = { Text(stringResource(t.labelRes), maxLines = 1) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = colors.emerald,
-                                selectedTextColor = colors.emerald,
-                                indicatorColor = colors.emerald.copy(alpha = 0.15f),
-                                unselectedIconColor = colors.textSecondary,
-                                unselectedTextColor = colors.textSecondary
-                            )
-                        )
-                    }
-                }
+                val navTabs = TruckerTab.values().toList()
+                BrandBottomNav(
+                    items = navTabs.map { BrandNavItem(it.labelRes, it.icon) },
+                    selectedIndex = if (showHours) -1 else navTabs.indexOf(tab),
+                    onSelect = { i -> showHours = false; tab = navTabs[i] }
+                )
             }
         }
     ) { innerPadding ->
-        Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
-            when (tab) {
+        Box(modifier = Modifier.fillMaxSize().padding(innerPadding).background(BrandColors.backgroundBrush)) {
+            if (showHours) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    BackToHomeRow(onBack = { showHours = false })
+                    DrivingHoursScreen(
+                        state = state,
+                        onRuleSetChange = { r -> onUpdateState { it.copy(trucker = it.trucker.copy(settings = it.trucker.settings.copy(ruleSet = r))) } },
+                        onToggleReminders = { v ->
+                            onUpdateState { it.copy(trucker = it.trucker.copy(settings = it.trucker.settings.copy(breakRemindersEnabled = v))) }
+                            if (v) activity.requestNotificationPermissionIfNeeded()
+                            BreakReminderScheduler.reschedule(context)
+                        },
+                        onDeleteSegment = { seg ->
+                            onUpdateState { it.copy(trucker = it.trucker.copy(driveSegments = it.trucker.driveSegments.filterNot { x -> x.id == seg.id })) }
+                        }
+                    )
+                }
+            } else when (tab) {
                 TruckerTab.DRIVE -> TruckerDashboardScreen(
                     state = state,
                     onDriveStatus = { st ->
@@ -373,7 +381,9 @@ private fun TruckerAppShell(
                     },
                     onAddTrip = { editingTrip = null; showTripEditor = true },
                     onAddExpense = { showExpenseEditor = true },
-                    onOpenHours = { tab = TruckerTab.HOURS },
+                    onOpenHours = { showHours = true },
+                    onOpenPayslip = { tab = TruckerTab.PAYSLIP },
+                    onOpenSettings = { tab = TruckerTab.RULES },
                     onShareWeek = { sharePreviousWeek = false; showShareCard = true },
                     onVoice = { showVoice = true }
                 )
@@ -432,19 +442,6 @@ private fun TruckerAppShell(
                                 }
                             )
                         }
-                    }
-                )
-
-                TruckerTab.HOURS -> DrivingHoursScreen(
-                    state = state,
-                    onRuleSetChange = { r -> onUpdateState { it.copy(trucker = it.trucker.copy(settings = it.trucker.settings.copy(ruleSet = r))) } },
-                    onToggleReminders = { v ->
-                        onUpdateState { it.copy(trucker = it.trucker.copy(settings = it.trucker.settings.copy(breakRemindersEnabled = v))) }
-                        if (v) activity.requestNotificationPermissionIfNeeded()
-                        BreakReminderScheduler.reschedule(context)
-                    },
-                    onDeleteSegment = { seg ->
-                        onUpdateState { it.copy(trucker = it.trucker.copy(driveSegments = it.trucker.driveSegments.filterNot { x -> x.id == seg.id })) }
                     }
                 )
 

@@ -73,7 +73,7 @@ fun WeeklyCardDialog(
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(format, hideAmount, data) {
         bitmap = withContext(Dispatchers.Default) {
-            WeeklyCardRenderer.render(data, labels, format, hideAmount, currency.symbol, unit, locale)
+            WeeklyCardRenderer.render(data, labels, format, hideAmount, currency.symbol, unit, locale, WeeklyCardRenderer.loadLogo(context))
         }
     }
 

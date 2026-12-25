@@ -309,4 +309,23 @@
     <string name="pay_per_tonne">Pay per tonne (%1$s)</string>
     <string name="tonnes_pay">Per-tonne pay</string>
     <string name="load_weight">Load weight (t)</string>
+
+    <!-- v1.4 rebrand home -->
+    <string name="hero_line1">Get Paid</string>
+    <string name="hero_line2">Faster</string>
+    <string name="hero_tagline">Drive. Deliver. Get Paid.</string>
+    <string name="week_earnings_title">This week\'s earnings</string>
+    <string name="start_shift">Start shift</string>
+    <string name="stop_shift">Stop shift</string>
+    <string name="payslip_check">Payslip Check</string>
+    <string name="share_card_short">Share Card</string>
+    <string name="your_earnings">Your Earnings</string>
+    <string name="range_7d">7D</string>
+    <string name="range_30d">30D</string>
+    <string name="range_90d">90D</string>
+    <string name="vs_previous_period">vs previous period</string>
+    <string name="change_new">New</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_pay">Pay</string>
+    <string name="nav_settings">Settings</string>
 </resources>

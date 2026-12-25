@@ -32,8 +32,8 @@ android {
         applicationId = "com.frostcoregames.shiftpay"
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
-        versionName = "1.3.0"
+        versionCode = 5
+        versionName = "1.4.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -86,6 +86,13 @@ android {
         buildConfig = true
     }
 
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            isReturnDefaultValues = true
+        }
+    }
+
     lint {
         abortOnError = false
         checkReleaseBuilds = false
@@ -131,4 +138,11 @@ dependencies {
     // Unit tests
     testImplementation("org.json:json:20240303")
     testImplementation("junit:junit:4.13.2")
+
+    // JVM Compose screenshot rendering (test-only, not shipped in the app)
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.34.0")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.34.0")
 }

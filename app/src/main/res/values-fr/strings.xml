@@ -309,4 +309,23 @@
     <string name="pay_per_tonne">Paiement par tonne (%1$s)</string>
     <string name="tonnes_pay">Paiement à la tonne</string>
     <string name="load_weight">Poids du chargement (t)</string>
+
+    <!-- v1.4 rebrand home -->
+    <string name="hero_line1">Soyez Payé</string>
+    <string name="hero_line2">Plus Vite</string>
+    <string name="hero_tagline">Conduisez. Livrez. Soyez payé.</string>
+    <string name="week_earnings_title">Gains de cette semaine</string>
+    <string name="start_shift">Démarrer</string>
+    <string name="stop_shift">Terminer</string>
+    <string name="payslip_check">Vérifier la Paie</string>
+    <string name="share_card_short">Carte à Partager</string>
+    <string name="your_earnings">Vos Gains</string>
+    <string name="range_7d">7J</string>
+    <string name="range_30d">30J</string>
+    <string name="range_90d">90J</string>
+    <string name="vs_previous_period">vs période précédente</string>
+    <string name="change_new">Nouveau</string>
+    <string name="nav_home">Accueil</string>
+    <string name="nav_pay">Paie</string>
+    <string name="nav_settings">Réglages</string>
 </resources>
