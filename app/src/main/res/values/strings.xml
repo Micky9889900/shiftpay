@@ -256,7 +256,7 @@
     <string name="setup_truck_sub">We show only the trip extras that fit your truck. You can change this or add more vehicles later in Rules.</string>
     <string name="truck_dry_van">Dry van / curtain-sider</string>
     <string name="truck_reefer">Refrigerated (reefer)</string>
-    <string name="truck_flatbed">Flatbed / step deck</string>
+    <string name="truck_flatbed">Flatbed</string>
     <string name="truck_hotshot">Hotshot</string>
     <string name="truck_tanker">Tanker</string>
     <string name="truck_hazmat">Hazmat / ADR</string>

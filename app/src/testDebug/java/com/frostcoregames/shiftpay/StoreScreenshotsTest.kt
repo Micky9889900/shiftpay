@@ -109,6 +109,23 @@ class StoreScreenshotsTest {
             )
             n++
         }
+        // Keep the current day populated so the store screenshots don't show an empty day.
+        if (trips.none { it.startEpochMillis >= ms(today, 0) }) {
+            trips.add(TripEntry(
+                id = "trip-today",
+                startEpochMillis = ms(today, 5, 30),
+                endEpochMillis = ms(today, 16, 15),
+                fromLocation = "Valencia",
+                toLocation = "Seville",
+                loadNumber = "LD-" + (48210 + n),
+                distanceKm = 650.0,
+                payMode = TripPayMode.PER_DISTANCE,
+                rateValue = 1.18,
+                nationalDaysAway = 1,
+                vehicleId = dryVan.id,
+                truckType = TruckType.DRY_VAN
+            ))
+        }
         val expenses = mutableListOf<ExpenseEntry>()
         for (i in 0 until 24) {
             val d = today.minusDays(i.toLong())
@@ -303,7 +320,7 @@ class StoreScreenshotsTest {
             }
         }
         val paid = composeRule.activity.getString(R.string.employer_paid) + " (€)"
-        composeRule.onNodeWithText(paid).performTextInput("9180.00")
+        composeRule.onNodeWithText(paid).performTextInput("10180.00")
         composeRule.onNodeWithText("Compare Payslip").performScrollTo().performClick()
         capture("06-payslip-check.png")
     }
@@ -336,5 +353,151 @@ class StoreScreenshotsTest {
         composeRule.onNodeWithText("Continue").performClick()
         composeRule.onNodeWithText("Continue").performClick()
         capture("08-setup-truck-type.png")
+    }
+
+    private fun longerHistoryState(): AppStateData {
+        // Older trips give the 30D and 90D comparisons a realistic previous period.
+        val s = sampleState()
+        val routes = listOf(
+            Triple("Lisbon", "Madrid", 625.0),
+            Triple("Madrid", "Zaragoza", 315.0),
+            Triple("Zaragoza", "Barcelona", 300.0),
+            Triple("Barcelona", "Valencia", 350.0),
+            Triple("Valencia", "Seville", 650.0),
+            Triple("Seville", "Faro", 205.0),
+            Triple("Porto", "Lisbon", 315.0),
+            Triple("Lisbon", "Porto", 315.0)
+        )
+        val older = mutableListOf<TripEntry>()
+        var n = 0
+        for (i in 179 downTo 46) {
+            val d = today.minusDays(i.toLong())
+            if (d.dayOfWeek == DayOfWeek.SUNDAY) continue
+            if (d.dayOfWeek == DayOfWeek.SATURDAY && i % 2 == 0) continue
+            val r = routes[n % routes.size]
+            older.add(TripEntry(
+                id = "older-trip-" + n,
+                startEpochMillis = ms(d, 5, 30),
+                endEpochMillis = ms(d, 16, 15),
+                fromLocation = r.first,
+                toLocation = r.second,
+                loadNumber = "LD-" + (48000 + n),
+                distanceKm = r.third,
+                payMode = TripPayMode.PER_DISTANCE,
+                rateValue = 1.08,
+                detentionMinutes = if (n % 4 == 1) 195 else 0,
+                nationalDaysAway = if (r.third > 500) 1 else 0,
+                vehicleId = dryVan.id,
+                truckType = TruckType.DRY_VAN
+            ))
+            n++
+        }
+        val previous = s.trucker.trips.map {
+            if (it.startEpochMillis < ms(today.minusDays(29), 0)) it.copy(rateValue = 1.08) else it
+        }
+        return s.copy(trucker = s.trucker.copy(trips = older + previous))
+    }
+
+    @Test
+    fun s09_settings() {
+        val s = sampleState()
+        composeRule.setContent {
+            Shell(3) {
+                TruckerRulesScreen(
+                    state = s, showPrivacyButton = false,
+                    onSettingsChange = {}, onRegionChange = {}, onLanguageChange = {},
+                    onUpdateCurrency = {}, onUpdateTheme = {}, onDataConsentChange = {},
+                    onSwitchToShifts = {}, onOpenPrivacyOptions = {}, onEditWeeklyGoal = {}
+                )
+            }
+        }
+        capture("09-settings.png")
+    }
+
+    @Test
+    fun s10_home30Days() {
+        val s = longerHistoryState()
+        composeRule.setContent {
+            Shell(0) {
+                TruckerDashboardScreen(state = s, onDriveStatus = {}, onEndDuty = {}, onAddTrip = {}, onAddExpense = {}, onOpenHours = {})
+            }
+        }
+        composeRule.onNodeWithText("30D").performClick()
+        composeRule.onNodeWithText("30D").assertIsDisplayed()
+        capture("10-home-30d.png")
+    }
+
+    @Test
+    fun s11_home90Days() {
+        val s = longerHistoryState()
+        composeRule.setContent {
+            Shell(0) {
+                TruckerDashboardScreen(state = s, onDriveStatus = {}, onEndDuty = {}, onAddTrip = {}, onAddExpense = {}, onOpenHours = {})
+            }
+        }
+        composeRule.onNodeWithText("90D").performClick()
+        capture("11-home-90d.png")
+    }
+
+    @Test
+    @Config(qualifiers = "ar-rSA-ldrtl-w540dp-h960dp-xhdpi")
+    fun s12_homeArabic() {
+        val base = sampleState()
+        val s = base.copy(profile = base.profile.copy(languageTag = "ar"))
+        composeRule.setContent {
+            Shell(0) {
+                TruckerDashboardScreen(state = s, onDriveStatus = {}, onEndDuty = {}, onAddTrip = {}, onAddExpense = {}, onOpenHours = {})
+            }
+        }
+        composeRule.onNodeWithText(composeRule.activity.getString(R.string.your_earnings)).assertIsDisplayed()
+        org.junit.Assert.assertEquals("ar", composeRule.activity.resources.configuration.locales[0].language)
+        org.junit.Assert.assertEquals(android.view.View.LAYOUT_DIRECTION_RTL, composeRule.activity.resources.configuration.layoutDirection)
+        capture("12-home-arabic.png")
+    }
+
+    @Test
+    fun s13_setupLanguage() {
+        composeRule.setContent {
+            ShiftPayTheme(preference = ThemePreference.DARK) {
+                TruckerSetupScreen(
+                    initial = AppStateData(currencyCode = "EUR", profile = UserProfile(languageTag = "en", ageRange = com.frostcoregames.shiftpay.domain.AgeRange.A25_34, countryCode = "PT")),
+                    legacyShiftUser = false, onLanguageChange = {}, onKeepShifts = {}, onFinish = {}
+                )
+            }
+        }
+        capture("13-setup-language.png")
+    }
+
+    @Test
+    fun s14_setupRegion() {
+        composeRule.setContent {
+            ShiftPayTheme(preference = ThemePreference.DARK) {
+                TruckerSetupScreen(
+                    initial = AppStateData(currencyCode = "EUR", profile = UserProfile(languageTag = "en", ageRange = com.frostcoregames.shiftpay.domain.AgeRange.A25_34, countryCode = "PT")),
+                    legacyShiftUser = false, onLanguageChange = {}, onKeepShifts = {}, onFinish = {}
+                )
+            }
+        }
+        composeRule.onNodeWithText("Continue").performClick()
+        composeRule.onNodeWithText("Europe").performClick()
+        composeRule.onNodeWithText("Portugal").performScrollTo().performClick()
+        capture("14-setup-region.png")
+    }
+
+    @Test
+    fun s15_settingsLanguage() {
+        val s = sampleState()
+        composeRule.setContent {
+            Shell(3) {
+                TruckerRulesScreen(
+                    state = s, showPrivacyButton = false,
+                    onSettingsChange = {}, onRegionChange = {}, onLanguageChange = {},
+                    onUpdateCurrency = {}, onUpdateTheme = {}, onDataConsentChange = {},
+                    onSwitchToShifts = {}, onOpenPrivacyOptions = {}, onEditWeeklyGoal = {}
+                )
+            }
+        }
+        composeRule.onAllNodes(hasScrollAction())[0].performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 10000f) }
+        capture("15-settings-language.png")
     }
 }

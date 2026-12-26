@@ -48,7 +48,7 @@ fun DrivingHoursScreen(
     val timeFmt = remember { DateTimeFormatter.ofPattern("HH:mm") }
 
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 12.dp),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text(stringResource(R.string.driving_time), style = MaterialTheme.typography.headlineMedium, color = colors.textPrimary)

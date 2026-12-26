@@ -154,7 +154,7 @@ fun BrandTopBar(onProfile: () -> Unit, onVoice: () -> Unit) {
 @Composable
 fun BrandHero() {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    Box(modifier = Modifier.fillMaxWidth().height(176.dp)) {
+    Box(modifier = Modifier.fillMaxWidth().height(if (rtl) 148.dp else 176.dp)) {
         Image(
             painter = painterResource(R.drawable.hero_truck),
             contentDescription = null,
@@ -174,11 +174,15 @@ fun BrandHero() {
                 .fillMaxWidth(0.66f)
                 .background(
                     Brush.horizontalGradient(
-                        0f to BrandColors.NavyMid,
-                        0.42f to Color.Transparent,
-                        1f to Color.Transparent,
-                        startX = if (rtl) Float.POSITIVE_INFINITY else 0f,
-                        endX = if (rtl) 0f else Float.POSITIVE_INFINITY
+                        *(if (rtl) arrayOf(
+                            0f to Color.Transparent,
+                            0.58f to Color.Transparent,
+                            1f to BrandColors.NavyMid
+                        ) else arrayOf(
+                            0f to BrandColors.NavyMid,
+                            0.42f to Color.Transparent,
+                            1f to Color.Transparent
+                        ))
                     )
                 )
                 .background(
@@ -202,17 +206,23 @@ fun BrandHero() {
                 lineHeight = 46.sp,
                 shadow = Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 3f), 8f)
             )
+            val heroStyle = if (rtl) style.copy(
+                fontFamily = FontFamily.Default,
+                fontStyle = FontStyle.Normal,
+                fontSize = 34.sp,
+                lineHeight = 44.sp
+            ) else style
             Text(
                 stringResource(R.string.hero_line1).uppercase(),
                 color = BrandColors.TextPrimary,
-                style = style,
+                style = heroStyle,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
                 stringResource(R.string.hero_line2).uppercase(),
                 color = BrandColors.Neon,
-                style = style.copy(shadow = Shadow(BrandColors.Neon.copy(alpha = 0.55f), Offset.Zero, 18f)),
+                style = heroStyle.copy(shadow = Shadow(BrandColors.Neon.copy(alpha = 0.55f), Offset.Zero, 18f)),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
