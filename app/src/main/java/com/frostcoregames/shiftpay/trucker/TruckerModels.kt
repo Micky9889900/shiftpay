@@ -57,7 +57,15 @@ data class TruckerSettings(
     val vehicles: List<TruckVehicle> = emptyList(),
     val activeVehicleId: String = "",
     /** v1.3: default extra rates pre-filled on new trips. */
-    val extraRates: TruckExtraRates = TruckExtraRates()
+    val extraRates: TruckExtraRates = TruckExtraRates(),
+    /** v1.5: user-controlled smart notifications. */
+    val dailyLogReminderEnabled: Boolean = true,
+    val dailyLogReminderHour: Int = 20,
+    val dailyLogReminderMinute: Int = 0,
+    val streakAtRiskEnabled: Boolean = true,
+    val weeklySummaryEnabled: Boolean = true,
+    val longShiftAlertEnabled: Boolean = true,
+    val longShiftThresholdHours: Int = 10
 ) {
     fun activeVehicle(): TruckVehicle? = vehicles.firstOrNull { it.id == activeVehicleId } ?: vehicles.firstOrNull()
     fun activeTruckType(): TruckType? = activeVehicle()?.type

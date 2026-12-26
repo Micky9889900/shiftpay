@@ -328,4 +328,45 @@
     <string name="nav_home">Home</string>
     <string name="nav_pay">Pay</string>
     <string name="nav_settings">Settings</string>
+
+    <!-- v1.5 notifications, badges & ads -->
+    <string name="notif_section_title">Notifications</string>
+    <string name="notif_channel_reminders">Daily &amp; Streak Reminders</string>
+    <string name="notif_channel_summaries">Weekly Summary &amp; Goals</string>
+    <string name="notif_channel_alerts">Long Shift Alerts</string>
+    <string name="notif_daily_toggle">Daily trip reminder</string>
+    <string name="notif_daily_sub">Reminds you at %1$s if nothing was logged today</string>
+    <string name="notif_daily_time">Reminder time</string>
+    <string name="notif_streak_toggle">Streak at risk alert</string>
+    <string name="notif_streak_sub">Evening nudge if your driving streak is about to break</string>
+    <string name="notif_weekly_toggle">Weekly summary &amp; goal alerts</string>
+    <string name="notif_weekly_sub">Sunday evening recap and instant weekly goal celebration</string>
+    <string name="notif_long_shift_toggle">Long shift alert (&gt;10 h)</string>
+    <string name="notif_long_shift_sub">Alerts you if a shift stays on duty for more than 10 hours</string>
+    <string name="notif_daily_title">Log today\'s trips</string>
+    <string name="notif_daily_body">No trips logged yet today. Record your route in seconds to keep your earnings accurate.</string>
+    <string name="notif_streak_title">Keep your streak alive!</string>
+    <string name="notif_streak_body">You logged yesterday — add a trip or driving session today so your streak doesn\'t reset.</string>
+    <string name="notif_weekly_title">Your weekly road recap</string>
+    <string name="notif_weekly_body">This week: %1$s earned across %2$s (%3$d trips). Tap to view your weekly card.</string>
+    <string name="notif_goal_title">Weekly goal reached!</string>
+    <string name="notif_goal_body">You hit %1$s (goal: %2$s). Tap to share your week on the road.</string>
+    <string name="notif_long_shift_title">Shift still running (%1$d h)</string>
+    <string name="notif_long_shift_body">Your shift has been active for %1$d hours. Tap to review driving hours or end duty.</string>
+
+    <string name="badges_title">Driver Badges</string>
+    <string name="badge_unlocked_toast">Badge unlocked: %1$s!</string>
+    <string name="badge_first_trip">First Trip</string>
+    <string name="badge_km_1000">1,000 km</string>
+    <string name="badge_km_10000">10,000 km</string>
+    <string name="badge_streak_7">7-Day Streak</string>
+    <string name="badge_first_payslip">Payslip Pro</string>
+    <string name="badge_all_trucks">All Trucks</string>
+
+    <string name="rewarded_interstitial_title">Support ShiftPay Trucker</string>
+    <string name="rewarded_interstitial_body">Watch a short ad to open your weekly share card, or skip to continue.</string>
+    <string name="rewarded_interstitial_watch">Watch Ad</string>
+    <string name="rewarded_interstitial_skip">Skip</string>
+    <string name="export_audit_report">Detailed Audit Report (Watch Ad)</string>
+    <string name="export_audit_report_unlocked">Export Detailed Audit Report</string>
 </resources>

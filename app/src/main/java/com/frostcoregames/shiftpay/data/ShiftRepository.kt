@@ -264,6 +264,13 @@ class ShiftRepository(context: Context?) {
             put("distanceUnit", s.distanceUnit.name)
             put("ruleSet", s.ruleSet.name)
             put("breakRemindersEnabled", s.breakRemindersEnabled)
+            put("dailyLogReminderEnabled", s.dailyLogReminderEnabled)
+            put("dailyLogReminderHour", s.dailyLogReminderHour)
+            put("dailyLogReminderMinute", s.dailyLogReminderMinute)
+            put("streakAtRiskEnabled", s.streakAtRiskEnabled)
+            put("weeklySummaryEnabled", s.weeklySummaryEnabled)
+            put("longShiftAlertEnabled", s.longShiftAlertEnabled)
+            put("longShiftThresholdHours", s.longShiftThresholdHours)
             put("region", s.region.name)
             put("trackCashAdvances", s.trackCashAdvances)
             put("customDailyDrivingHours", s.customDailyDrivingHours)
@@ -407,6 +414,13 @@ class ShiftRepository(context: Context?) {
             distanceUnit = enumOr(so.optString("distanceUnit"), d.distanceUnit),
             ruleSet = enumOr(so.optString("ruleSet"), d.ruleSet),
             breakRemindersEnabled = so.optBoolean("breakRemindersEnabled", d.breakRemindersEnabled),
+            dailyLogReminderEnabled = so.optBoolean("dailyLogReminderEnabled", d.dailyLogReminderEnabled),
+            dailyLogReminderHour = so.optInt("dailyLogReminderHour", d.dailyLogReminderHour).coerceIn(0, 23),
+            dailyLogReminderMinute = so.optInt("dailyLogReminderMinute", d.dailyLogReminderMinute).coerceIn(0, 59),
+            streakAtRiskEnabled = so.optBoolean("streakAtRiskEnabled", d.streakAtRiskEnabled),
+            weeklySummaryEnabled = so.optBoolean("weeklySummaryEnabled", d.weeklySummaryEnabled),
+            longShiftAlertEnabled = so.optBoolean("longShiftAlertEnabled", d.longShiftAlertEnabled),
+            longShiftThresholdHours = so.optInt("longShiftThresholdHours", d.longShiftThresholdHours).coerceIn(4, 24),
             region = enumOr(so.optString("region"), d.region),
             trackCashAdvances = so.optBoolean("trackCashAdvances", d.trackCashAdvances),
             customDailyDrivingHours = so.optDouble("customDailyDrivingHours", d.customDailyDrivingHours),

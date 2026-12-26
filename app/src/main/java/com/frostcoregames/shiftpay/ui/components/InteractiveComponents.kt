@@ -30,6 +30,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
+import android.provider.Settings
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -205,9 +207,13 @@ fun GoalProgressRing(
 ) {
     val colors = LocalShiftColors.current
     val clamped = progress.coerceIn(0f, 1f)
+    val ctx = LocalContext.current
+    val animEnabled = remember(ctx) {
+        try { Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f } catch (_: Throwable) { true }
+    }
     val animatedSweep by animateFloatAsState(
         targetValue = clamped * 360f,
-        animationSpec = tween(durationMillis = 750, easing = FastOutSlowInEasing),
+        animationSpec = if (animEnabled) tween(durationMillis = 750, easing = FastOutSlowInEasing) else snap(),
         label = "goalRingSweep"
     )
     val pct = (progress * 100f).roundToInt().coerceAtLeast(0)

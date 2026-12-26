@@ -8,6 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBackIos
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -126,17 +127,34 @@ fun TripEditorDialog(
         ) {
             Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (initial == null) stringResource(R.string.add_trip) else stringResource(R.string.edit_trip), style = MaterialTheme.typography.titleLarge, color = colors.textPrimary)
-                    IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, contentDescription = null, tint = colors.textSecondary) }
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBackIos, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(18.dp))
+                    }
+                    Text(
+                        if (initial == null) stringResource(R.string.add_trip) else stringResource(R.string.edit_trip),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.textPrimary
+                    )
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Rounded.Close, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(20.dp))
+                    }
                 }
 
                 // Date + time
                 Row(
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colors.surfaceElevated).padding(horizontal = 6.dp),
+                    modifier = Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colors.surfaceElevated)
+                        .border(1.dp, colors.border, RoundedCornerShape(14.dp))
+                        .padding(horizontal = 6.dp),
                     horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onClick = { date = date.minusDays(1) }) { Icon(Icons.Rounded.ChevronLeft, null, tint = colors.textPrimary) }
-                    Text(date.format(dateFmt), color = colors.textPrimary, fontWeight = FontWeight.Bold)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Rounded.CalendarMonth, contentDescription = null, tint = colors.emerald, modifier = Modifier.size(18.dp))
+                        Text(date.format(dateFmt), color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    }
                     IconButton(onClick = { date = date.plusDays(1) }) { Icon(Icons.Rounded.ChevronRight, null, tint = colors.textPrimary) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -150,22 +168,54 @@ fun TripEditorDialog(
                     IconButton(onClick = { if (endDayOffset < 14) endDayOffset++ }, modifier = Modifier.size(32.dp)) { Icon(Icons.Rounded.Add, null, tint = colors.textPrimary) }
                 }
 
+                val fieldColors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = colors.emerald,
+                    unfocusedBorderColor = colors.border,
+                    focusedContainerColor = colors.surfaceElevated.copy(alpha = 0.55f),
+                    unfocusedContainerColor = colors.surfaceElevated.copy(alpha = 0.35f)
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(from, { from = it }, label = { Text(stringResource(R.string.from_location)) }, singleLine = true, modifier = Modifier.weight(1f))
-                    OutlinedTextField(to, { to = it }, label = { Text(stringResource(R.string.to_location)) }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(
+                        from, { from = it },
+                        label = { Text(stringResource(R.string.from_location)) },
+                        leadingIcon = { Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = colors.emerald, modifier = Modifier.size(18.dp)) },
+                        singleLine = true, shape = RoundedCornerShape(12.dp), colors = fieldColors, modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        to, { to = it },
+                        label = { Text(stringResource(R.string.to_location)) },
+                        leadingIcon = { Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = colors.emerald, modifier = Modifier.size(18.dp)) },
+                        singleLine = true, shape = RoundedCornerShape(12.dp), colors = fieldColors, modifier = Modifier.weight(1f)
+                    )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(loadNo, { loadNo = it }, label = { Text(stringResource(R.string.load_number)) }, singleLine = true, modifier = Modifier.weight(1f))
-                    DecimalField(distance, { distance = it }, stringResource(R.string.distance_in_unit, unit.label), Modifier.weight(1f))
+                    OutlinedTextField(
+                        loadNo, { loadNo = it },
+                        label = { Text(stringResource(R.string.load_number)) },
+                        leadingIcon = { Icon(Icons.Rounded.Inventory2, contentDescription = null, tint = colors.emerald, modifier = Modifier.size(18.dp)) },
+                        singleLine = true, shape = RoundedCornerShape(12.dp), colors = fieldColors, modifier = Modifier.weight(1f)
+                    )
+                    DecimalField(
+                        distance, { distance = it },
+                        stringResource(R.string.distance_in_unit, unit.label),
+                        Modifier.weight(1f),
+                        leadingIcon = { Icon(Icons.Rounded.AddRoad, contentDescription = null, tint = colors.emerald, modifier = Modifier.size(18.dp)) }
+                    )
                 }
 
                 Text(stringResource(R.string.pay_mode), color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                ChoiceChips(TripPayMode.values().toList(), payMode, { payModeLabel(it) }, { payMode = it }, perRow = 2)
+                PayModeIconChips(selected = payMode, onSelect = { payMode = it })
 
                 if (payMode == TripPayMode.PERCENT_OF_LOAD) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        DecimalField(rate, { rate = it }, stringResource(R.string.load_revenue, sym), Modifier.weight(1f))
-                        DecimalField(percent, { percent = it }, stringResource(R.string.percent_of_load), Modifier.weight(1f))
+                        DecimalField(
+                            rate, { rate = it }, stringResource(R.string.load_revenue, sym), Modifier.weight(1f),
+                            leadingIcon = { Text(sym, color = colors.emerald, fontWeight = FontWeight.Black, fontSize = 16.sp) }
+                        )
+                        DecimalField(
+                            percent, { percent = it }, stringResource(R.string.percent_of_load), Modifier.weight(1f),
+                            leadingIcon = { Icon(Icons.Rounded.Percent, contentDescription = null, tint = colors.emerald, modifier = Modifier.size(18.dp)) }
+                        )
                     }
                 } else {
                     DecimalField(
@@ -175,13 +225,19 @@ fun TripEditorDialog(
                             TripPayMode.HOURLY -> stringResource(R.string.rate_hourly, sym)
                             else -> stringResource(R.string.rate_per_load, sym)
                         },
-                        Modifier.fillMaxWidth()
+                        Modifier.fillMaxWidth(),
+                        leadingIcon = { Text(sym, color = colors.emerald, fontWeight = FontWeight.Black, fontSize = 18.sp) }
                     )
                 }
 
-                DecimalField(detention, { detention = it.filter { ch -> ch.isDigit() } }, stringResource(R.string.detention_minutes, settings.detentionFreeMinutes), Modifier.fillMaxWidth())
+                DecimalField(
+                    detention, { detention = it.filter { ch -> ch.isDigit() } },
+                    stringResource(R.string.detention_minutes, settings.detentionFreeMinutes),
+                    Modifier.fillMaxWidth(),
+                    leadingIcon = { Icon(Icons.Rounded.HourglassEmpty, contentDescription = null, tint = colors.emerald, modifier = Modifier.size(18.dp)) }
+                )
 
-                CounterRow(stringResource(R.string.days_away_national), natDays) { natDays = it }
+                CounterRow(stringResource(R.string.days_away_national), natDays, icon = Icons.Rounded.NightsStay) { natDays = it }
                 if (settings.perDiemInternational > 0 || intlDays > 0) {
                     CounterRow(stringResource(R.string.days_away_international), intlDays) { intlDays = it }
                 }
@@ -191,7 +247,7 @@ fun TripEditorDialog(
                     ChoiceChips(
                         settings.vehicles.map { it.id }, vehicleId.ifEmpty { activeVehicle?.id },
                         { id -> val i = settings.vehicles.indexOfFirst { it.id == id }; settings.vehicles.getOrNull(i)?.let { vehicleDisplayName(it, i) } ?: id },
-                        { vehicleId = it }, perRow = 2
+                        { vehicleId = it }, perRow = 2, showCheck = true
                     )
                 }
                 TripExtrasEditor(tripType, extras, settings, sym) { extras = it }
@@ -214,13 +270,14 @@ fun TripEditorDialog(
                     }
                 }
 
-                Button(
+                NeonGradientButton(
+                    text = stringResource(R.string.save_trip),
                     onClick = { onSave(if (initial != null) draft else draft.copy(id = UUID.randomUUID().toString())) },
                     enabled = endMs >= startMs,
-                    modifier = Modifier.fillMaxWidth().height(50.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.emerald)
-                ) { Text(stringResource(R.string.save_trip), color = Color.White, fontWeight = FontWeight.Bold) }
+                    leadingIcon = Icons.Rounded.Check,
+                    modifier = Modifier.fillMaxWidth(),
+                    height = 50.dp
+                )
             }
         }
     }
@@ -243,9 +300,54 @@ private fun TimeAdjust(title: String, minutes: Int, onChange: (Int) -> Unit, mod
 }
 
 @Composable
-fun CounterRow(label: String, value: Int, max: Int = 60, onChange: (Int) -> Unit) {
+private fun PayModeIconChips(selected: TripPayMode, onSelect: (TripPayMode) -> Unit) {
+    val colors = LocalShiftColors.current
+    val items = listOf(
+        TripPayMode.PER_DISTANCE to Icons.Rounded.Speed,
+        TripPayMode.PER_LOAD to Icons.Rounded.Inventory2,
+        TripPayMode.PERCENT_OF_LOAD to Icons.Rounded.Percent,
+        TripPayMode.HOURLY to Icons.Rounded.Schedule
+    )
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        items.chunked(2).forEach { row ->
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { (mode, icon) ->
+                    val active = mode == selected
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(if (active) colors.emerald.copy(alpha = 0.22f) else colors.surfaceElevated.copy(alpha = 0.55f))
+                            .border(if (active) 1.6.dp else 1.dp, if (active) colors.emerald else colors.border, RoundedCornerShape(13.dp))
+                            .clickable { onSelect(mode) }
+                            .padding(horizontal = 10.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(icon, contentDescription = null, tint = if (active) colors.emerald else colors.textPrimary, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            payModeLabel(mode),
+                            color = if (active) Color.White else colors.textPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun CounterRow(label: String, value: Int, max: Int = 60, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, onChange: (Int) -> Unit) {
     val colors = LocalShiftColors.current
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = colors.emerald, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+        }
         Text(label, color = colors.textPrimary, fontSize = 14.sp, modifier = Modifier.weight(1f))
         IconButton(onClick = { if (value > 0) onChange(value - 1) }, modifier = Modifier.size(32.dp)) { Icon(Icons.Rounded.Remove, null, tint = colors.textPrimary) }
         Text(value.toString(), color = colors.textPrimary, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp))

@@ -25,6 +25,8 @@ import com.frostcoregames.shiftpay.R
 import com.frostcoregames.shiftpay.domain.*
 import com.frostcoregames.shiftpay.trucker.TruckerPayCalculator
 import com.frostcoregames.shiftpay.ui.theme.LocalShiftColors
+import com.frostcoregames.shiftpay.ui.trucker.BackToHomeRow
+import com.frostcoregames.shiftpay.ui.trucker.NeonGradientButton
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
@@ -45,7 +47,9 @@ fun PayslipScreen(
     state: AppStateData,
     breakdowns: Map<String, ShiftPayBreakdown>,
     onSaveAudit: (PayslipAuditRecord) -> Unit,
-    includeTrucker: Boolean = false
+    includeTrucker: Boolean = false,
+    onBackToHome: (() -> Unit)? = null,
+    onExportAuditReport: (() -> Unit)? = null
 ) {
     val colors = LocalShiftColors.current
     val currency = Currencies.byCode(state.currencyCode)
@@ -230,9 +234,10 @@ fun PayslipScreen(
                 )
             }
 
-            Button(
+            NeonGradientButton(
+                text = stringResource(R.string.check_payslip),
                 onClick = {
-                    val paidVal = employerPaidText.replace(',', '.').toDoubleOrNull() ?: return@Button
+                    val paidVal = employerPaidText.replace(',', '.').toDoubleOrNull() ?: return@NeonGradientButton
                     val paidCents = (paidVal * 100.0).roundToLong()
                     val record = PayslipAuditRecord(
                         periodLabel = "${selectedPeriod.label} ($startDate)",
@@ -246,15 +251,26 @@ fun PayslipScreen(
                     onSaveAudit(record)
                 },
                 enabled = employerPaidText.replace(',', '.').toDoubleOrNull() != null,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp),
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = colors.emerald)
-            ) {
-                Icon(Icons.Rounded.Verified, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.check_payslip), color = Color.White, fontWeight = FontWeight.Bold)
+                leadingIcon = Icons.Rounded.Verified,
+                modifier = Modifier.fillMaxWidth(),
+                height = 50.dp
+            )
+            if (onExportAuditReport != null) {
+                val unlocked = state.pdfUnlockUntilEpochMillis > System.currentTimeMillis()
+                OutlinedButton(
+                    onClick = onExportAuditReport,
+                    modifier = Modifier.fillMaxWidth().height(44.dp),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Rounded.Description, contentDescription = null, tint = colors.emerald, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        stringResource(if (unlocked) R.string.export_audit_report_unlocked else R.string.export_audit_report),
+                        color = colors.emerald,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp
+                    )
+                }
             }
         }
 

@@ -7,14 +7,19 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.frostcoregames.shiftpay.R
+import com.frostcoregames.shiftpay.ui.theme.LocalShiftColors
 import com.google.android.gms.ads.*
 import com.google.android.gms.ads.appopen.AppOpenAd
 import com.google.android.gms.ads.interstitial.InterstitialAd
@@ -24,32 +29,48 @@ import com.google.android.gms.ads.nativead.NativeAdOptions
 import com.google.android.gms.ads.nativead.NativeAdView
 import com.google.android.gms.ads.rewarded.RewardedAd
 import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
+import com.google.android.gms.ads.rewardedinterstitial.RewardedInterstitialAd
+import com.google.android.gms.ads.rewardedinterstitial.RewardedInterstitialAdLoadCallback
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 object AdManager {
+    private const val PREFS = "shiftpay_ad_prefs"
+    private const val KEY_HAS_LAUNCHED = "has_launched_before"
+
     private val _adsInitialized = MutableStateFlow(false)
     val adsInitialized: StateFlow<Boolean> = _adsInitialized
 
     private var interstitialAd: InterstitialAd? = null
     private var rewardedAd: RewardedAd? = null
+    private var rewardedInterstitialAd: RewardedInterstitialAd? = null
     private var appOpenAd: AppOpenAd? = null
+
     private var isLoadingInterstitial = false
     private var isLoadingRewarded = false
+    private var isLoadingRewardedInterstitial = false
     private var isLoadingAppOpen = false
 
+    private var isFirstLaunchSession: Boolean = true
     private var lastInterstitialShownMs: Long = 0L
+    private var lastRewardedInterstitialShownMs: Long = 0L
     private var lastAppOpenShownMs: Long = 0L
     private var isShowingFullScreenAd: Boolean = false
 
     fun initialize(context: Context) {
         if (_adsInitialized.value) return
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        isFirstLaunchSession = !prefs.getBoolean(KEY_HAS_LAUNCHED, false)
+        prefs.edit().putBoolean(KEY_HAS_LAUNCHED, true).apply()
+
         AdConfig.assertConfigValid()
         MobileAds.initialize(context) {
             _adsInitialized.value = true
-            preloadInterstitial(context.applicationContext)
-            preloadRewarded(context.applicationContext)
-            preloadAppOpen(context.applicationContext)
+            val appCtx = context.applicationContext
+            preloadInterstitial(appCtx)
+            preloadRewarded(appCtx)
+            preloadRewardedInterstitial(appCtx)
+            preloadAppOpen(appCtx)
         }
     }
 
@@ -74,8 +95,8 @@ object AdManager {
     }
 
     fun maybeShowInterstitial(activity: Activity, savedShiftCount: Int) {
-        if (!_adsInitialized.value || isShowingFullScreenAd) return
-        if (savedShiftCount < 2) return
+        if (!_adsInitialized.value || isShowingFullScreenAd || isFirstLaunchSession) return
+        if (savedShiftCount < 1) return
         val now = System.currentTimeMillis()
         if (now - lastInterstitialShownMs < AdConfig.INTERSTITIAL_COOLDOWN_MS) return
 
@@ -158,6 +179,64 @@ object AdManager {
         }
     }
 
+    fun preloadRewardedInterstitial(context: Context) {
+        if (!_adsInitialized.value || isLoadingRewardedInterstitial || rewardedInterstitialAd != null) return
+        isLoadingRewardedInterstitial = true
+        RewardedInterstitialAd.load(
+            context,
+            AdConfig.rewardedInterstitialId,
+            AdRequest.Builder().build(),
+            object : RewardedInterstitialAdLoadCallback() {
+                override fun onAdLoaded(ad: RewardedInterstitialAd) {
+                    rewardedInterstitialAd = ad
+                    isLoadingRewardedInterstitial = false
+                }
+                override fun onAdFailedToLoad(error: LoadAdError) {
+                    rewardedInterstitialAd = null
+                    isLoadingRewardedInterstitial = false
+                }
+            }
+        )
+    }
+
+    fun shouldOfferRewardedInterstitial(): Boolean {
+        if (!_adsInitialized.value || isShowingFullScreenAd || rewardedInterstitialAd == null) return false
+        return (System.currentTimeMillis() - lastRewardedInterstitialShownMs) >= AdConfig.REWARDED_INTERSTITIAL_COOLDOWN_MS
+    }
+
+    fun showRewardedInterstitial(
+        activity: Activity,
+        onComplete: () -> Unit
+    ) {
+        val ad = rewardedInterstitialAd
+        if (!_adsInitialized.value || isShowingFullScreenAd || ad == null) {
+            preloadRewardedInterstitial(activity.applicationContext)
+            onComplete()
+            return
+        }
+        ad.fullScreenContentCallback = object : FullScreenContentCallback() {
+            override fun onAdShowedFullScreenContent() {
+                isShowingFullScreenAd = true
+                lastRewardedInterstitialShownMs = System.currentTimeMillis()
+            }
+            override fun onAdDismissedFullScreenContent() {
+                isShowingFullScreenAd = false
+                rewardedInterstitialAd = null
+                preloadRewardedInterstitial(activity.applicationContext)
+                onComplete()
+            }
+            override fun onAdFailedToShowFullScreenContent(error: AdError) {
+                isShowingFullScreenAd = false
+                rewardedInterstitialAd = null
+                preloadRewardedInterstitial(activity.applicationContext)
+                onComplete()
+            }
+        }
+        ad.show(activity) { _ ->
+            // Reward granted; onComplete fires on dismiss
+        }
+    }
+
     fun preloadAppOpen(context: Context) {
         if (!_adsInitialized.value || isLoadingAppOpen || appOpenAd != null) return
         isLoadingAppOpen = true
@@ -210,6 +289,31 @@ object AdManager {
         }
         ad.show(activity)
     }
+}
+
+/** Policy-required intro/skip dialog shown before a Rewarded Interstitial ad. */
+@Composable
+fun RewardedInterstitialIntroDialog(
+    onWatch: () -> Unit,
+    onSkip: () -> Unit
+) {
+    val colors = LocalShiftColors.current
+    AlertDialog(
+        onDismissRequest = onSkip,
+        containerColor = colors.surface,
+        title = { Text(stringResource(R.string.rewarded_interstitial_title), color = colors.textPrimary, fontWeight = FontWeight.Bold) },
+        text = { Text(stringResource(R.string.rewarded_interstitial_body), color = colors.textSecondary) },
+        confirmButton = {
+            TextButton(onClick = onWatch) {
+                Text(stringResource(R.string.rewarded_interstitial_watch), color = colors.emerald, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onSkip) {
+                Text(stringResource(R.string.rewarded_interstitial_skip), color = colors.textSecondary)
+            }
+        }
+    )
 }
 
 @Composable
@@ -294,20 +398,21 @@ fun NativeHistoryAdCard(
                     val badge = android.widget.TextView(ctx).apply {
                         text = "Ad"
                         textSize = 10f
-                        setTextColor(android.graphics.Color.parseColor("#94A3B8"))
+                        setTypeface(null, android.graphics.Typeface.BOLD)
+                        setTextColor(android.graphics.Color.parseColor("#4CFF2E"))
                     }
                     val headlineView = android.widget.TextView(ctx).apply {
                         textSize = 14f
                         setTypeface(null, android.graphics.Typeface.BOLD)
                         setTextColor(
-                            if (isDark) android.graphics.Color.parseColor("#F1F5F9")
+                            if (isDark) android.graphics.Color.parseColor("#F4F8FF")
                             else android.graphics.Color.parseColor("#0F172A")
                         )
                         maxLines = 1
                     }
                     val bodyView = android.widget.TextView(ctx).apply {
                         textSize = 12f
-                        setTextColor(android.graphics.Color.parseColor("#64748B"))
+                        setTextColor(android.graphics.Color.parseColor("#A9B8D4"))
                         maxLines = 2
                     }
                     val ctaView = android.widget.Button(ctx).apply {

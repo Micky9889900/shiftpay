@@ -32,17 +32,17 @@ data class ShiftPayColors(
 
 private val DarkShiftColors = ShiftPayColors(
     isDark = true,
-    background = Color(0xFF0A0E17),
-    surface = Color(0xFF121927),
-    surfaceElevated = Color(0xFF1A2336),
-    border = Color(0xFF23304A),
-    textPrimary = Color(0xFFF8FAFC),
-    textSecondary = Color(0xFF94A3B8),
-    emerald = Color(0xFF10B981),
-    emeraldSoft = Color(0xFF064E3B),
-    cyan = Color(0xFF22D3EE),
+    background = Color(0xFF020B1F),
+    surface = Color(0xFF071630),
+    surfaceElevated = Color(0xFF0D2144),
+    border = Color(0xFF1D3B6B),
+    textPrimary = Color(0xFFF4F8FF),
+    textSecondary = Color(0xFFA2B5D4),
+    emerald = Color(0xFF4CFF2E),
+    emeraldSoft = Color(0xFF0A3D1C),
+    cyan = Color(0xFF29B6FF),
     amber = Color(0xFFF59E0B),
-    coral = Color(0xFFF43F5E),
+    coral = Color(0xFFFF4D67),
     coralSoft = Color(0xFF4C0519)
 )
 

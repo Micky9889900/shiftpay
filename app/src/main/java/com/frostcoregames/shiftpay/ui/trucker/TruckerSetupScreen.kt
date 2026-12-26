@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -303,12 +305,14 @@ fun TruckerSetupScreen(
                 enabled = canContinue,
                 modifier = Modifier.weight(1f).height(54.dp),
                 shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = colors.emerald)
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1CE04D))
             ) {
                 Text(
                     if (step < 4) stringResource(R.string.next) else stringResource(R.string.start_tracking),
-                    color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp
+                    color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp
                 )
+                Spacer(Modifier.width(6.dp))
+                Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
             }
         }
     }

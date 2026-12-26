@@ -122,9 +122,10 @@ fun WeeklyCardDialog(
                 TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
                     Text(stringResource(R.string.card_close), color = colors.textSecondary)
                 }
-                Button(
+                NeonGradientButton(
+                    text = stringResource(R.string.card_share),
                     onClick = {
-                        val bmp = bitmap ?: return@Button
+                        val bmp = bitmap ?: return@NeonGradientButton
                         scope.launch {
                             val file = withContext(Dispatchers.IO) {
                                 WeeklyCardRenderer.save(context, bmp, "ShiftPay_Week_" + data.weekKey + "_" + format.name.lowercase() + ".png")
@@ -137,14 +138,10 @@ fun WeeklyCardDialog(
                         }
                     },
                     enabled = bitmap != null,
-                    modifier = Modifier.weight(2f).height(48.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.emerald)
-                ) {
-                    Icon(Icons.Rounded.Share, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.card_share), fontWeight = FontWeight.Bold)
-                }
+                    leadingIcon = Icons.Rounded.Share,
+                    modifier = Modifier.weight(2f),
+                    height = 48.dp
+                )
             }
         }
     }

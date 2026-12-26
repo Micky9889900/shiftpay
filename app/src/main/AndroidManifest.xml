@@ -55,6 +55,19 @@
             </intent-filter>
         </activity>
 
+        <!-- v1.5 smart trucker notifications (daily log, streak, weekly summary, long shift) -->
+        <receiver
+            android:name=".trucker.TruckerNotificationReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="com.frostcoregames.shiftpay.NOTIF_DAILY_LOG" />
+                <action android:name="com.frostcoregames.shiftpay.NOTIF_STREAK_RISK" />
+                <action android:name="com.frostcoregames.shiftpay.NOTIF_WEEKLY_SUMMARY" />
+                <action android:name="com.frostcoregames.shiftpay.NOTIF_LONG_SHIFT" />
+            </intent-filter>
+        </receiver>
+
         <!-- Break reminders are inexact and never wake the screen; rescheduled on boot -->
         <receiver
             android:name=".trucker.BreakReminderReceiver"

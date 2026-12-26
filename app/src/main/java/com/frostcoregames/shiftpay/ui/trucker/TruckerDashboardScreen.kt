@@ -25,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.frostcoregames.shiftpay.R
+import com.frostcoregames.shiftpay.ads.NativeHistoryAdCard
 import com.frostcoregames.shiftpay.domain.*
 import com.frostcoregames.shiftpay.trucker.*
 import com.frostcoregames.shiftpay.ui.components.GoalProgressRing
@@ -102,9 +103,12 @@ fun TruckerDashboardScreen(
                 Spacer(Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(stringResource(R.string.week_earnings_title), color = BrandColors.TextSecondary, fontSize = 12.sp, maxLines = 1)
-                    Text(
-                        PayCalculator.formatMoney(week.grossCents, currency.symbol),
-                        color = BrandColors.TextPrimary, fontWeight = FontWeight.Black, fontSize = 28.sp, maxLines = 1
+                    AnimatedMoneyText(
+                        cents = week.grossCents,
+                        formatter = { PayCalculator.formatMoney(it, currency.symbol) },
+                        color = BrandColors.TextPrimary,
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.Black
                     )
                     Text(
                         stringResource(R.string.net_profit) + ": " + PayCalculator.formatMoney(week.netCents, currency.symbol),
@@ -113,32 +117,16 @@ fun TruckerDashboardScreen(
                     )
                 }
                 Spacer(Modifier.width(8.dp))
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(
-                            if (onDuty) Brush.horizontalGradient(listOf(Color(0xFFFF7A59), Color(0xFFE23B4E)))
-                            else Brush.horizontalGradient(listOf(Color(0xFF8CFF5A), BrandColors.Neon, Color(0xFF2EDB4A)))
-                        )
-                        .clickable {
-                            if (onDuty) onEndDuty() else onDriveStatus(DriveStatus.DRIVING)
-                        }
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        if (onDuty) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
-                        contentDescription = null,
-                        tint = if (onDuty) Color.White else Color(0xFF04140A),
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        stringResource(if (onDuty) R.string.stop_shift else R.string.start_shift),
-                        color = if (onDuty) Color.White else Color(0xFF04140A),
-                        fontWeight = FontWeight.Black, fontSize = 14.sp, maxLines = 1
-                    )
-                }
+                NeonGradientButton(
+                    text = stringResource(if (onDuty) R.string.stop_shift else R.string.start_shift),
+                    onClick = { if (onDuty) onEndDuty() else onDriveStatus(DriveStatus.DRIVING) },
+                    leadingIcon = if (onDuty) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                    darkText = !onDuty,
+                    corner = 50.dp,
+                    height = 44.dp,
+                    colors = if (onDuty) listOf(Color(0xFFFF7A59), Color(0xFFE23B4E))
+                        else listOf(Color(0xFF7BFF45), BrandColors.Neon, Color(0xFF23D945))
+                )
             }
         }
 
@@ -174,7 +162,7 @@ fun TruckerDashboardScreen(
                     )
                     val streak = WeeklyCardStats.streakDays(state, today, zone)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.LocalFireDepartment, contentDescription = null, tint = Color(0xFFFFA726), modifier = Modifier.size(18.dp))
+                        PulsingFlameIcon(active = streak > 0, modifier = Modifier.size(19.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.streak_days, streak), color = BrandColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
@@ -203,6 +191,17 @@ fun TruckerDashboardScreen(
             BrandStatTile(Icons.Rounded.Straighten, TruckerPayCalculator.formatDistance(periodStats.distanceKm, unit), stringResource(R.string.weekly_distance), Modifier.weight(1f))
             BrandStatTile(Icons.Rounded.Schedule, DrivingHoursCalculator.formatHm(periodStats.drivingMinutes), stringResource(R.string.driving_time), Modifier.weight(1f))
         }
+
+        val badges = remember(state.trucker.trips, state.trucker.driveSegments, state.payslipAudits, s.vehicles) {
+            AchievementEngine.evaluate(state, zone)
+        }
+        AchievementBadgesRow(badges = badges)
+
+        NativeHistoryAdCard(
+            cardBg = BrandColors.CardBottom,
+            borderColor = BrandColors.Electric.copy(alpha = 0.45f),
+            isDark = true
+        )
 
         DriveHeroCard(
             active = t.activeDrive,

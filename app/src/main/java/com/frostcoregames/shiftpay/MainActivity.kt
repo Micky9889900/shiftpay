@@ -26,6 +26,7 @@ import com.frostcoregames.shiftpay.ads.AdConfig
 import com.frostcoregames.shiftpay.ads.AdManager
 import com.frostcoregames.shiftpay.ads.AdaptiveBannerAd
 import com.frostcoregames.shiftpay.ads.ConsentManager
+import com.frostcoregames.shiftpay.ads.RewardedInterstitialIntroDialog
 import com.frostcoregames.shiftpay.analytics.AnonymousStats
 import com.frostcoregames.shiftpay.data.ShiftRepository
 import com.frostcoregames.shiftpay.domain.*
@@ -72,6 +73,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var consentManager: ConsentManager
     private var onboardingDoneForAppOpen: Boolean = false
     private val voiceRequest = mutableStateOf(false)
+    private val notifDest = mutableStateOf<String?>(null)
     private val resumeTick = mutableStateOf(0)
     private var speaker: VoiceSpeaker? = null
 
@@ -81,6 +83,10 @@ class MainActivity : AppCompatActivity() {
         if (intent.getBooleanExtra(TruckerWidgets.EXTRA_START_VOICE, false)) {
             voiceRequest.value = true
             intent.removeExtra(TruckerWidgets.EXTRA_START_VOICE)
+        }
+        intent.getStringExtra(TruckerNotificationScheduler.EXTRA_OPEN_DEST)?.let {
+            notifDest.value = it
+            intent.removeExtra(TruckerNotificationScheduler.EXTRA_OPEN_DEST)
         }
     }
 
@@ -114,6 +120,10 @@ class MainActivity : AppCompatActivity() {
             voiceRequest.value = true
             intent.removeExtra(TruckerWidgets.EXTRA_START_VOICE)
         }
+        intent?.getStringExtra(TruckerNotificationScheduler.EXTRA_OPEN_DEST)?.let {
+            notifDest.value = it
+            intent.removeExtra(TruckerNotificationScheduler.EXTRA_OPEN_DEST)
+        }
         speaker = VoiceSpeaker(applicationContext)
 
         // Gather EU/GDPR UMP consent before initializing AdMob
@@ -134,6 +144,8 @@ class MainActivity : AppCompatActivity() {
                 onboardingDoneForAppOpen = next.onboardingCompleted
                 repository.save(next)
                 TruckerWidgets.updateAll(applicationContext)
+                TruckerNotificationScheduler.rescheduleAll(applicationContext, next)
+                TruckerNotificationScheduler.maybeNotifyWeeklyGoalReached(applicationContext, next)
             }
 
             // Data changed from the home-screen widget while the app is alive: reload it
@@ -204,6 +216,7 @@ class MainActivity : AppCompatActivity() {
                                     )
                                 )
                             }
+                            requestNotificationPermissionIfNeeded()
                             AnonymousStats.applyAnalyticsConsent(applicationContext, granted)
                             if (granted) {
                                 AnonymousStats.sendOrQueue(applicationContext, AnonymousStats.profilePayload(state.copy(profile = state.profile.copy(anonymousId = anonId, dataConsent = result.dataConsent)), AppLanguages.currentLanguage(result.languageTag)))
@@ -222,6 +235,7 @@ class MainActivity : AppCompatActivity() {
                             }
                         },
                         voiceRequest = voiceRequest,
+                        notifDest = notifDest,
                         speaker = speaker
                     )
                 } else {
@@ -277,6 +291,7 @@ private fun TruckerAppShell(
     onUpdateState: ((AppStateData) -> AppStateData) -> Unit,
     onOpenPrivacy: () -> Unit,
     voiceRequest: MutableState<Boolean>,
+    notifDest: MutableState<String?>,
     speaker: VoiceSpeaker?
 ) {
     val colors = LocalShiftColors.current
@@ -286,6 +301,8 @@ private fun TruckerAppShell(
     val zone = ZoneId.systemDefault()
 
     var showShareCard by remember { mutableStateOf(false) }
+    var showRewardedInterstitialIntro by remember { mutableStateOf(false) }
+    var celebrationKey by remember { mutableStateOf(0) }
     var sharePreviousWeek by remember { mutableStateOf(false) }
     var showWeekPrompt by remember { mutableStateOf(false) }
     var showVoice by remember { mutableStateOf(false) }
@@ -318,6 +335,17 @@ private fun TruckerAppShell(
     var editingTrip by remember { mutableStateOf<TripEntry?>(null) }
     var showExpenseEditor by remember { mutableStateOf(false) }
 
+    val pendingDest by notifDest
+    LaunchedEffect(pendingDest) {
+        when (pendingDest) {
+            TruckerNotificationScheduler.DEST_ADD_TRIP -> { tab = TruckerTab.DRIVE; showHours = false; editingTrip = null; showTripEditor = true }
+            TruckerNotificationScheduler.DEST_HOURS -> { showHours = true }
+            TruckerNotificationScheduler.DEST_SHARE_CARD -> { tab = TruckerTab.DRIVE; showHours = false; sharePreviousWeek = false; showShareCard = true }
+            TruckerNotificationScheduler.DEST_HOME -> { tab = TruckerTab.DRIVE; showHours = false }
+        }
+        if (pendingDest != null) notifDest.value = null
+    }
+
     val breakdowns = remember(state.shifts, state.jobs) {
         PayCalculator.calculateAllShifts(state.shifts, { id -> state.jobFor(id) }, zone)
     }
@@ -334,8 +362,8 @@ private fun TruckerAppShell(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
             Column(modifier = Modifier.background(colors.surface)) {
-                // Same policy-safe banner placement as v1.0: above the navigation bar on the main list screens
-                if (!showHours && (tab == TruckerTab.DRIVE || tab == TruckerTab.TRIPS)) {
+                // Policy-safe anchored adaptive banner above the bottom nav on main screens
+                if (!showHours) {
                     HorizontalDivider(color = colors.border, thickness = 0.8.dp)
                     AdaptiveBannerAd()
                 }
@@ -352,7 +380,7 @@ private fun TruckerAppShell(
         Box(modifier = Modifier.fillMaxSize().padding(innerPadding).background(BrandColors.backgroundBrush)) {
             if (showHours) {
                 Column(modifier = Modifier.fillMaxSize()) {
-                    BackToHomeRow(onBack = { showHours = false })
+                    BackToHomeRow(onBack = { showHours = false }, showClose = true)
                     DrivingHoursScreen(
                         state = state,
                         onRuleSetChange = { r -> onUpdateState { it.copy(trucker = it.trucker.copy(settings = it.trucker.settings.copy(ruleSet = r))) } },
@@ -384,7 +412,14 @@ private fun TruckerAppShell(
                     onOpenHours = { showHours = true },
                     onOpenPayslip = { tab = TruckerTab.PAYSLIP },
                     onOpenSettings = { tab = TruckerTab.RULES },
-                    onShareWeek = { sharePreviousWeek = false; showShareCard = true },
+                    onShareWeek = {
+                        sharePreviousWeek = false
+                        if (AdManager.shouldOfferRewardedInterstitial()) {
+                            showRewardedInterstitialIntro = true
+                        } else {
+                            showShareCard = true
+                        }
+                    },
                     onVoice = { showVoice = true }
                 )
 
@@ -448,8 +483,43 @@ private fun TruckerAppShell(
                 TruckerTab.PAYSLIP -> PayslipScreen(
                     state = state,
                     breakdowns = breakdowns,
-                    onSaveAudit = { record -> onUpdateState { it.copy(payslipAudits = listOf(record) + it.payslipAudits.take(19)) } },
-                    includeTrucker = true
+                    onSaveAudit = { record ->
+                        val prevBadges = AchievementEngine.evaluate(state, zone)
+                        val nextCount = state.savedShiftCountForAds + 1
+                        onUpdateState { it.copy(payslipAudits = listOf(record) + it.payslipAudits.take(19), savedShiftCountForAds = nextCount) }
+                        val nextState = state.copy(payslipAudits = listOf(record) + state.payslipAudits.take(19))
+                        val unlocked = AchievementEngine.newlyUnlocked(prevBadges, AchievementEngine.evaluate(nextState, zone))
+                        if (unlocked.isNotEmpty()) {
+                            celebrationKey++
+                        }
+                        AdManager.maybeShowInterstitial(activity, nextCount)
+                    },
+                    includeTrucker = true,
+                    onBackToHome = { tab = TruckerTab.DRIVE },
+                    onExportAuditReport = {
+                        val ym = YearMonth.now(zone)
+                        val (s, e) = monthRange(ym)
+                        val doExport = {
+                            val trips = state.trucker.trips.filter { it.startEpochMillis in s..e }
+                            val expenses = state.trucker.expenses.filter { it.epochMillis in s..e }
+                            val summary = TruckerPayCalculator.summarizePeriod(state.trucker.trips, state.trucker.expenses, state.trucker.driveSegments, state.trucker.settings, s, e)
+                            ReportExporter.exportTruckerPdfAndShare(context, "Audit_" + ym.toString(), trips, expenses, summary, state.trucker.settings, currency)
+                        }
+                        if (state.pdfUnlockUntilEpochMillis > System.currentTimeMillis()) {
+                            doExport()
+                        } else {
+                            AdManager.showRewardedAd(
+                                activity = activity,
+                                onRewardEarned = {
+                                    onUpdateState { it.copy(pdfUnlockUntilEpochMillis = System.currentTimeMillis() + AdConfig.PDF_REWARD_UNLOCK_MS) }
+                                    doExport()
+                                },
+                                onUnavailable = {
+                                    scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.ad_loading)) }
+                                }
+                            )
+                        }
+                    }
                 )
 
                 TruckerTab.RULES -> TruckerRulesScreen(
@@ -458,6 +528,7 @@ private fun TruckerAppShell(
                     onSettingsChange = { s ->
                         onUpdateState { it.copy(trucker = it.trucker.copy(settings = s)) }
                         BreakReminderScheduler.reschedule(context)
+                        TruckerNotificationScheduler.rescheduleAll(context)
                     },
                     onRegionChange = { region ->
                         // Region change only updates the region label; pay & rules stay as the driver set them
@@ -484,10 +555,27 @@ private fun TruckerAppShell(
                     },
                     onSwitchToShifts = { onUpdateState { it.copy(trucker = it.trucker.copy(mode = AppMode.SHIFTS, setupCompleted = true)) } },
                     onOpenPrivacyOptions = onOpenPrivacy,
-                    onEditWeeklyGoal = { cents -> onUpdateState { it.copy(weeklyGoalCents = cents) } }
+                    onEditWeeklyGoal = { cents -> onUpdateState { it.copy(weeklyGoalCents = cents) } },
+                    onRequestNotificationPermission = { activity.requestNotificationPermissionIfNeeded() }
                 )
             }
+            NeonCelebrationBurst(triggerKey = celebrationKey)
         }
+    }
+
+    if (showRewardedInterstitialIntro) {
+        RewardedInterstitialIntroDialog(
+            onWatch = {
+                showRewardedInterstitialIntro = false
+                AdManager.showRewardedInterstitial(activity) {
+                    showShareCard = true
+                }
+            },
+            onSkip = {
+                showRewardedInterstitialIntro = false
+                showShareCard = true
+            }
+        )
     }
 
     if (showShareCard) {
@@ -551,12 +639,29 @@ private fun TruckerAppShell(
             onDismiss = { showTripEditor = false },
             onSave = { trip ->
                 val isNew = editingTrip == null
+                val prevBadges = AchievementEngine.evaluate(state, zone)
                 val nextCount = if (isNew) state.savedShiftCountForAds + 1 else state.savedShiftCountForAds
+                val nextList = if (isNew) state.trucker.trips + trip else state.trucker.trips.map { x -> if (x.id == trip.id) trip else x }
                 onUpdateState {
-                    val list = if (isNew) it.trucker.trips + trip else it.trucker.trips.map { x -> if (x.id == trip.id) trip else x }
-                    it.copy(trucker = it.trucker.copy(trips = list), savedShiftCountForAds = nextCount)
+                    it.copy(trucker = it.trucker.copy(trips = nextList), savedShiftCountForAds = nextCount)
                 }
                 showTripEditor = false
+                celebrationKey++
+                val nextState = state.copy(trucker = state.trucker.copy(trips = nextList))
+                val unlocked = AchievementEngine.newlyUnlocked(prevBadges, AchievementEngine.evaluate(nextState, zone))
+                if (unlocked.isNotEmpty()) {
+                    val nameRes = when (unlocked.first().id) {
+                        BadgeId.FIRST_TRIP -> R.string.badge_first_trip
+                        BadgeId.KM_1000 -> R.string.badge_km_1000
+                        BadgeId.KM_10000 -> R.string.badge_km_10000
+                        BadgeId.STREAK_7 -> R.string.badge_streak_7
+                        BadgeId.FIRST_PAYSLIP -> R.string.badge_first_payslip
+                        BadgeId.ALL_TRUCK_TYPES -> R.string.badge_all_trucks
+                    }
+                    scope.launch {
+                        snackbarHostState.showSnackbar(context.getString(R.string.badge_unlocked_toast, context.getString(nameRes)))
+                    }
+                }
                 if (isNew) AdManager.maybeShowInterstitial(activity, nextCount)
             }
         )

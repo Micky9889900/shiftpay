@@ -54,7 +54,7 @@ private fun fmtX(v: Double): String =
 /** Grid of truck types (2 per row). */
 @Composable
 fun TruckTypePicker(selected: TruckType?, onSelect: (TruckType) -> Unit) {
-    ChoiceChips(TruckType.values().toList(), selected, { truckTypeLabel(it) }, onSelect, perRow = 2)
+    ChoiceChips(TruckType.values().toList(), selected, { truckTypeLabel(it) }, onSelect, perRow = 2, showCheck = true)
 }
 
 /**

@@ -31,7 +31,8 @@ fun TruckerRulesScreen(
     onDataConsentChange: (Boolean) -> Unit,
     onSwitchToShifts: () -> Unit,
     onOpenPrivacyOptions: () -> Unit,
-    onEditWeeklyGoal: (Long) -> Unit
+    onEditWeeklyGoal: (Long) -> Unit,
+    onRequestNotificationPermission: () -> Unit = {}
 ) {
     val colors = LocalShiftColors.current
     val s = state.trucker.settings
@@ -173,6 +174,56 @@ fun TruckerRulesScreen(
             }
         }
 
+        SectionCard {
+            Text(stringResource(R.string.notif_section_title), color = colors.textPrimary, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(10.dp))
+            val timeStr = String.format(Locale.US, "%02d:%02d", s.dailyLogReminderHour, s.dailyLogReminderMinute)
+            NotifToggleRow(
+                title = stringResource(R.string.break_reminders),
+                subtitle = stringResource(R.string.break_reminders_sub),
+                checked = s.breakRemindersEnabled,
+                onChecked = { v -> if (v) onRequestNotificationPermission(); push { it.copy(breakRemindersEnabled = v) } }
+            )
+            NotifToggleRow(
+                title = stringResource(R.string.notif_daily_toggle),
+                subtitle = stringResource(R.string.notif_daily_sub, timeStr),
+                checked = s.dailyLogReminderEnabled,
+                onChecked = { v -> if (v) onRequestNotificationPermission(); push { it.copy(dailyLogReminderEnabled = v) } }
+            )
+            if (s.dailyLogReminderEnabled) {
+                Spacer(Modifier.height(6.dp))
+                Text(stringResource(R.string.notif_daily_time), color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(6.dp))
+                val hours = listOf(18, 19, 20, 21, 22)
+                ChoiceChips(
+                    options = hours,
+                    selected = s.dailyLogReminderHour,
+                    label = { String.format(Locale.US, "%02d:00", it) },
+                    onSelect = { h -> push { it.copy(dailyLogReminderHour = h, dailyLogReminderMinute = 0) } },
+                    perRow = 5
+                )
+                Spacer(Modifier.height(8.dp))
+            }
+            NotifToggleRow(
+                title = stringResource(R.string.notif_streak_toggle),
+                subtitle = stringResource(R.string.notif_streak_sub),
+                checked = s.streakAtRiskEnabled,
+                onChecked = { v -> if (v) onRequestNotificationPermission(); push { it.copy(streakAtRiskEnabled = v) } }
+            )
+            NotifToggleRow(
+                title = stringResource(R.string.notif_weekly_toggle),
+                subtitle = stringResource(R.string.notif_weekly_sub),
+                checked = s.weeklySummaryEnabled,
+                onChecked = { v -> if (v) onRequestNotificationPermission(); push { it.copy(weeklySummaryEnabled = v) } }
+            )
+            NotifToggleRow(
+                title = stringResource(R.string.notif_long_shift_toggle),
+                subtitle = stringResource(R.string.notif_long_shift_sub),
+                checked = s.longShiftAlertEnabled,
+                onChecked = { v -> if (v) onRequestNotificationPermission(); push { it.copy(longShiftAlertEnabled = v) } }
+            )
+        }
+
         OutlinedButton(onClick = onSwitchToShifts, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
             Text(stringResource(R.string.switch_to_shifts))
         }
@@ -183,3 +234,20 @@ fun TruckerRulesScreen(
 
 private fun fmt(v: Double): String =
     if (v == 0.0) "" else if (v % 1.0 == 0.0) String.format(Locale.US, "%.0f", v) else String.format(Locale.US, "%.2f", v)
+
+
+@Composable
+private fun NotifToggleRow(title: String, subtitle: String, checked: Boolean, onChecked: (Boolean) -> Unit) {
+    val colors = LocalShiftColors.current
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+            Text(title, color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text(subtitle, color = colors.textSecondary, fontSize = 12.sp)
+        }
+        Switch(checked = checked, onCheckedChange = onChecked)
+    }
+}

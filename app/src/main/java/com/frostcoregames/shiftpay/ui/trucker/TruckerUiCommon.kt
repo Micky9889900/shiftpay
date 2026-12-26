@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -85,7 +87,8 @@ fun <T> ChoiceChips(
     label: @Composable (T) -> String,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
-    perRow: Int = 2
+    perRow: Int = 2,
+    showCheck: Boolean = false
 ) {
     val colors = LocalShiftColors.current
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -96,19 +99,30 @@ fun <T> ChoiceChips(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (active) colors.emerald.copy(alpha = 0.18f) else colors.surface)
-                            .border(1.dp, if (active) colors.emerald else colors.border, RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(
+                                if (active && showCheck) Color(0xFF149C36)
+                                else if (active) colors.emerald.copy(alpha = 0.18f)
+                                else colors.surface
+                            )
+                            .border(if (active) 1.5.dp else 1.dp, if (active) colors.emerald else colors.border, RoundedCornerShape(13.dp))
                             .clickable { onSelect(opt) }
-                            .padding(vertical = 12.dp, horizontal = 8.dp),
+                            .padding(horizontal = 10.dp, vertical = 11.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = label(opt),
-                            color = if (active) colors.emerald else colors.textPrimary,
-                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                            fontSize = 13.sp
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                            if (active && showCheck) {
+                                Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                            }
+                            Text(
+                                label(opt),
+                                color = if (active && showCheck) Color.White else if (active) colors.emerald else colors.textPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 2
+                            )
+                        }
                     }
                 }
                 repeat(perRow - row.size) { Spacer(Modifier.weight(1f)) }
@@ -139,14 +153,24 @@ fun DecimalField(
     value: String,
     onValueChange: (String) -> Unit,
     label: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    leadingIcon: (@Composable () -> Unit)? = null
 ) {
+    val colors = LocalShiftColors.current
     OutlinedTextField(
         value = value,
-        onValueChange = { v -> onValueChange(v.filter { it.isDigit() || it == '.' || it == ',' }) },
+        onValueChange = { onValueChange(it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }) },
         label = { Text(label) },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        leadingIcon = leadingIcon,
         singleLine = true,
+        shape = RoundedCornerShape(12.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = colors.emerald,
+            unfocusedBorderColor = colors.border,
+            focusedContainerColor = colors.surfaceElevated.copy(alpha = 0.55f),
+            unfocusedContainerColor = colors.surfaceElevated.copy(alpha = 0.35f)
+        ),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         modifier = modifier
     )
 }

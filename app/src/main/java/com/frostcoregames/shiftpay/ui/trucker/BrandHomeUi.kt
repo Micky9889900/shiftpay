@@ -28,7 +28,18 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import android.provider.Settings
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -53,8 +64,8 @@ object BrandColors {
     val NavyDeep = Color(0xFF010713)
     val CardTop = Color(0xFF0A2148)
     val CardBottom = Color(0xFF05122C)
-    val Neon = Color(0xFF5CFF3A)
-    val NeonDeep = Color(0xFF22C55E)
+    val Neon = Color(0xFF4CFF2E)
+    val NeonDeep = Color(0xFF18D653)
     val Electric = Color(0xFF1E8CFF)
     val ElectricBright = Color(0xFF4DB2FF)
     val TextPrimary = Color(0xFFF4F8FF)
@@ -250,10 +261,19 @@ fun QuickActionTile(icon: ImageVector, label: String, onClick: () -> Unit, modif
         onClick = onClick
     ) {
         Column(modifier = Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Icon(
-                icon, contentDescription = null, tint = BrandColors.Neon,
-                modifier = Modifier.size(32.dp)
-            )
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(BrandColors.Neon.copy(alpha = 0.12f))
+                    .border(1.2.dp, BrandColors.Neon.copy(alpha = 0.7f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    icon, contentDescription = null, tint = BrandColors.Neon,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
             Spacer(Modifier.height(6.dp))
             Text(
                 label, color = BrandColors.TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
@@ -426,18 +446,297 @@ fun BrandBottomNav(items: List<BrandNavItem>, selectedIndex: Int, onSelect: (Int
     }
 }
 
-/** Back row shown above the Driving Hours screen (opened from the home tiles). */
+/** Back row shown above Driving Hours and Payslip Audit (matches mockups). */
 @Composable
-fun BackToHomeRow(onBack: () -> Unit) {
+fun BackToHomeRow(onBack: () -> Unit, showClose: Boolean = false) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onBack() }
             .padding(horizontal = 14.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.nav_home), tint = BrandColors.Neon)
-        Spacer(Modifier.width(8.dp))
-        Text(stringResource(R.string.nav_home), color = BrandColors.Neon, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+        Row(
+            modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { onBack() }.padding(horizontal = 4.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.nav_home), tint = BrandColors.Neon, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(stringResource(R.string.nav_home), color = BrandColors.Neon, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        }
+        if (showClose) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .clickable { onBack() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Rounded.Close, contentDescription = null, tint = BrandColors.TextPrimary, modifier = Modifier.size(20.dp))
+            }
+        }
+    }
+}
+
+/** Respects Android's system "Remove animations" accessibility setting. */
+@Composable
+fun rememberAnimationsEnabled(): Boolean {
+    val context = LocalContext.current
+    return remember(context) {
+        try {
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
+        } catch (_: Throwable) {
+            true
+        }
+    }
+}
+
+/**
+ * Primary neon-green gradient button matching the v1.5 mockups (Start shift, Compare Payslip, Continue, Share)
+ * with subtle outer glow, haptic feedback and spring press scale.
+ */
+@Composable
+fun NeonGradientButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    leadingIcon: ImageVector? = null,
+    trailingIcon: ImageVector? = null,
+    darkText: Boolean = false,
+    corner: Dp = 14.dp,
+    height: Dp = 50.dp,
+    colors: List<Color> = listOf(Color(0xFF5BFF2E), Color(0xFF1AD952))
+) {
+    val haptic = LocalHapticFeedback.current
+    val animEnabled = rememberAnimationsEnabled()
+    var pressed by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && animEnabled) 0.96f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "neonBtnScale"
+    )
+    val shape = RoundedCornerShape(corner)
+    val fg = if (darkText) Color(0xFF02160A) else Color.White
+    val bgBrush = if (enabled) Brush.horizontalGradient(colors)
+        else Brush.horizontalGradient(listOf(Color(0xFF1E324F), Color(0xFF162740)))
+
+    Box(
+        modifier = modifier
+            .height(height)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .drawBehind {
+                if (enabled) {
+                    val r = corner.toPx()
+                    drawRoundRect(
+                        color = BrandColors.Neon.copy(alpha = 0.28f),
+                        topLeft = Offset(-3.dp.toPx(), -2.dp.toPx()),
+                        size = Size(size.width + 6.dp.toPx(), size.height + 5.dp.toPx()),
+                        cornerRadius = CornerRadius(r + 3.dp.toPx(), r + 3.dp.toPx())
+                    )
+                }
+            }
+            .clip(shape)
+            .background(bgBrush)
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                detectTapGestures(
+                    onPress = {
+                        pressed = true
+                        val released = tryAwaitRelease()
+                        pressed = false
+                        if (released) {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onClick()
+                        }
+                    }
+                )
+            }
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+            if (leadingIcon != null) {
+                Icon(leadingIcon, contentDescription = null, tint = if (enabled) fg else BrandColors.TextSecondary, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(7.dp))
+            }
+            Text(
+                text = text,
+                color = if (enabled) fg else BrandColors.TextSecondary,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 15.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (trailingIcon != null) {
+                Spacer(Modifier.width(6.dp))
+                Icon(trailingIcon, contentDescription = null, tint = if (enabled) fg else BrandColors.TextSecondary, modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+}
+
+/** Smooth count-up earnings text that respects "Remove animations". */
+@Composable
+fun AnimatedMoneyText(
+    cents: Long,
+    formatter: (Long) -> String,
+    color: Color,
+    fontSize: androidx.compose.ui.unit.TextUnit,
+    fontWeight: FontWeight = FontWeight.Black,
+    modifier: Modifier = Modifier
+) {
+    val animEnabled = rememberAnimationsEnabled()
+    val animated by animateFloatAsState(
+        targetValue = cents.toFloat(),
+        animationSpec = if (animEnabled) tween(durationMillis = 650, easing = FastOutSlowInEasing) else snap(),
+        label = "moneyCountUp"
+    )
+    val displayCents = if (animEnabled) animated.toLong() else cents
+    Text(
+        text = formatter(displayCents),
+        color = color,
+        fontSize = fontSize,
+        fontWeight = fontWeight,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier
+    )
+}
+
+/** Subtle pulsing flame icon for an active driving streak. */
+@Composable
+fun PulsingFlameIcon(active: Boolean, modifier: Modifier = Modifier) {
+    val animEnabled = rememberAnimationsEnabled()
+    val scale = if (active && animEnabled) {
+        val tr = rememberInfiniteTransition(label = "flamePulse")
+        tr.animateFloat(
+            initialValue = 0.92f,
+            targetValue = 1.14f,
+            animationSpec = infiniteRepeatable(tween(950, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "flameScale"
+        ).value
+    } else 1f
+    Icon(
+        Icons.Rounded.LocalFireDepartment,
+        contentDescription = null,
+        tint = if (active) Color(0xFFFF9800) else BrandColors.TextSecondary,
+        modifier = modifier.graphicsLayer { scaleX = scale; scaleY = scale }
+    )
+}
+
+/** Premium neon confetti + glow burst overlay played when saving a trip or hitting the weekly goal. */
+@Composable
+fun NeonCelebrationBurst(triggerKey: Int, modifier: Modifier = Modifier) {
+    if (triggerKey <= 0) return
+    val animEnabled = rememberAnimationsEnabled()
+    val haptic = LocalHapticFeedback.current
+    val progress = remember(triggerKey) { Animatable(0f) }
+
+    LaunchedEffect(triggerKey) {
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        if (animEnabled) {
+            progress.snapTo(0f)
+            progress.animateTo(1f, tween(durationMillis = 1050, easing = FastOutSlowInEasing))
+        }
+    }
+    if (!animEnabled || progress.value <= 0f || progress.value >= 1f) return
+
+    val p = progress.value
+    val alpha = (1f - p).coerceIn(0f, 1f)
+    val palette = listOf(BrandColors.Neon, BrandColors.ElectricBright, Color(0xFFFFD54F), Color(0xFF00E5FF))
+
+    Canvas(modifier = modifier.fillMaxSize()) {
+        val cx = size.width * 0.5f
+        val cy = size.height * 0.34f
+        // Central radial glow pulse
+        drawCircle(
+            color = BrandColors.Neon.copy(alpha = alpha * 0.16f),
+            radius = size.minDimension * 0.42f * p,
+            center = Offset(cx, cy)
+        )
+        // 28 crisp geometric particles radiating outward with gravity
+        val count = 28
+        for (i in 0 until count) {
+            val angle = (i * (360.0 / count) + (i % 3) * 7.0) * Math.PI / 180.0
+            val speed = (0.28f + (i % 5) * 0.11f) * size.minDimension
+            val x = cx + (cos(angle) * speed * p).toFloat()
+            val y = cy + (sin(angle) * speed * p + 120f * p * p).toFloat()
+            val c = palette[i % palette.size].copy(alpha = alpha)
+            val sz = (5f + (i % 4) * 2.5f) * (1f - p * 0.35f)
+            drawRoundRect(
+                color = c,
+                topLeft = Offset(x - sz / 2f, y - sz / 2f),
+                size = Size(sz, sz * 1.5f),
+                cornerRadius = CornerRadius(2f, 2f)
+            )
+        }
+    }
+}
+
+/** Compact premium row of driver achievement badges on the home screen. */
+@Composable
+fun AchievementBadgesRow(badges: List<com.frostcoregames.shiftpay.trucker.BadgeProgress>, modifier: Modifier = Modifier) {
+    GlowCard(
+        modifier = modifier.fillMaxWidth(),
+        glow = BrandColors.Electric,
+        borderAlpha = 0.55f,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+    ) {
+        val unlockedCount = badges.count { it.unlocked }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = BrandColors.Neon, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.badges_title), color = BrandColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            }
+            Text("$unlockedCount/${badges.size}", color = BrandColors.Neon, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            badges.forEach { badge ->
+                val (icon, labelRes) = when (badge.id) {
+                    com.frostcoregames.shiftpay.trucker.BadgeId.FIRST_TRIP -> Icons.Rounded.Flag to R.string.badge_first_trip
+                    com.frostcoregames.shiftpay.trucker.BadgeId.KM_1000 -> Icons.Rounded.Route to R.string.badge_km_1000
+                    com.frostcoregames.shiftpay.trucker.BadgeId.KM_10000 -> Icons.Rounded.MilitaryTech to R.string.badge_km_10000
+                    com.frostcoregames.shiftpay.trucker.BadgeId.STREAK_7 -> Icons.Rounded.LocalFireDepartment to R.string.badge_streak_7
+                    com.frostcoregames.shiftpay.trucker.BadgeId.FIRST_PAYSLIP -> Icons.Rounded.Verified to R.string.badge_first_payslip
+                    com.frostcoregames.shiftpay.trucker.BadgeId.ALL_TRUCK_TYPES -> Icons.Rounded.LocalShipping to R.string.badge_all_trucks
+                }
+                val bg = if (badge.unlocked) BrandColors.Neon.copy(alpha = 0.16f) else Color(0xFF061634)
+                val border = if (badge.unlocked) BrandColors.Neon.copy(alpha = 0.85f) else Color(0xFF1D3B6B)
+                val tint = if (badge.unlocked) BrandColors.Neon else BrandColors.TextSecondary.copy(alpha = 0.55f)
+                Column(
+                    modifier = Modifier
+                        .width(86.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(bg)
+                        .border(1.2.dp, border, RoundedCornerShape(14.dp))
+                        .padding(horizontal = 6.dp, vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        stringResource(labelRes),
+                        color = if (badge.unlocked) BrandColors.TextPrimary else BrandColors.TextSecondary,
+                        fontSize = 10.sp,
+                        fontWeight = if (badge.unlocked) FontWeight.Bold else FontWeight.Medium,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        badge.progressLabel,
+                        color = if (badge.unlocked) BrandColors.Neon else BrandColors.TextSecondary.copy(alpha = 0.7f),
+                        fontSize = 9.sp,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
     }
 }
