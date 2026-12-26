@@ -32,14 +32,14 @@ android {
         applicationId = "com.frostcoregames.shiftpay"
         minSdk = 26
         targetSdk = 36
-        versionCode = 6
-        versionName = "1.5.0"
+        versionCode = 7
+        versionName = "1.6.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField("boolean", "FIREBASE_CONFIGURED", hasGoogleServices.toString())
 
-        // Google AdMob TEST App ID. Replace with your real App ID when switching USE_TEST_ADS = false in AdConfig.kt
+        // Google AdMob TEST App ID by default; release builds override this with the real App ID.
         manifestPlaceholders["admobAppId"] = "ca-app-pub-3940256099942544~3347511713"
     }
 
@@ -58,8 +58,10 @@ android {
     buildTypes {
         debug {
             isMinifyEnabled = false
+            manifestPlaceholders["admobAppId"] = "ca-app-pub-3940256099942544~3347511713"
         }
         release {
+            manifestPlaceholders["admobAppId"] = "ca-app-pub-4164264064124693~8204770837"
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

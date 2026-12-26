@@ -1,12 +1,14 @@
 package com.frostcoregames.shiftpay.ads
 
+import com.frostcoregames.shiftpay.BuildConfig
+
 /**
  * Single configuration point for all 6 AdMob ad formats:
  * Banner, Interstitial, Rewarded, Rewarded Interstitial, Native, and App Open.
- * Flip USE_TEST_ADS = false ONLY after replacing every PROD_* ID below AND admobAppId in app/build.gradle.kts.
+ * Debug builds use Google test ads; release builds use the real AdMob IDs.
  */
 object AdConfig {
-    const val USE_TEST_ADS: Boolean = true
+    val USE_TEST_ADS: Boolean = BuildConfig.DEBUG
 
     private const val TEST_PREFIX = "ca-app-pub-3940256099942544"
 
@@ -18,13 +20,13 @@ object AdConfig {
     private const val TEST_APP_OPEN_ID = "ca-app-pub-3940256099942544/9257395921"
     private const val TEST_NATIVE_ID = "ca-app-pub-3940256099942544/2247696110"
 
-    // Replace with your real AdMob Ad Unit IDs from AdMob Console before flipping USE_TEST_ADS = false
-    private const val PROD_BANNER_ID = "REPLACE_WITH_PROD_BANNER_ID"
-    private const val PROD_INTERSTITIAL_ID = "REPLACE_WITH_PROD_INTERSTITIAL_ID"
-    private const val PROD_REWARDED_ID = "REPLACE_WITH_PROD_REWARDED_ID"
-    private const val PROD_REWARDED_INTERSTITIAL_ID = "REPLACE_WITH_PROD_REWARDED_INTERSTITIAL_ID"
-    private const val PROD_APP_OPEN_ID = "REPLACE_WITH_PROD_APP_OPEN_ID"
-    private const val PROD_NATIVE_ID = "REPLACE_WITH_PROD_NATIVE_ID"
+    // Real AdMob Ad Unit IDs (release builds)
+    private const val PROD_BANNER_ID = "ca-app-pub-4164264064124693/5130729981"
+    private const val PROD_INTERSTITIAL_ID = "ca-app-pub-4164264064124693/9326280817"
+    private const val PROD_REWARDED_ID = "ca-app-pub-4164264064124693/8967545984"
+    private const val PROD_REWARDED_INTERSTITIAL_ID = "ca-app-pub-4164264064124693/6257264343"
+    private const val PROD_APP_OPEN_ID = "ca-app-pub-4164264064124693/4944182671"
+    private const val PROD_NATIVE_ID = "ca-app-pub-4164264064124693/6261133772"
 
     val bannerId: String get() = if (USE_TEST_ADS) TEST_BANNER_ID else PROD_BANNER_ID
     val interstitialId: String get() = if (USE_TEST_ADS) TEST_INTERSTITIAL_ID else PROD_INTERSTITIAL_ID

@@ -12,9 +12,10 @@ A modern, dark-first Android finance app for shift workers (warehouse, factory, 
 - **Payslip Audit**: compare expected gross/estimated net pay against what your employer paid and immediately spot underpayments
 - **Exports**: free CSV export + printable PDF pay summary report (24h unlock via Rewarded Ad)
 - **Localization**: English, Portuguese, and French
-- **Privacy & Ads**: 100% offline local storage; Google UMP (GDPR/EU) consent + AdMob (test IDs enabled via `AdConfig.USE_TEST_ADS`)
+- **Privacy & Ads**: 100% offline local storage; Google UMP (GDPR/EU) consent + AdMob (debug builds use test ads; release builds use live ads)
 
-## Switching to Production AdMob IDs
-1. Update `manifestPlaceholders["admobAppId"]` in `app/build.gradle.kts`.
-2. Replace the `PROD_*` constants in `app/src/main/java/com/frostcoregames/shiftpay/ads/AdConfig.kt`.
-3. Set `USE_TEST_ADS = false` in `AdConfig.kt`.
+## AdMob configuration
+Debug builds use Google's test ad units and test App ID. Release builds use the production IDs configured in `app/src/main/java/com/frostcoregames/shiftpay/ads/AdConfig.kt` and the release `admobAppId` manifest placeholder in `app/build.gradle.kts`.
+
+## Privacy policy
+https://micky9889900.github.io/shiftpay/privacy.html
